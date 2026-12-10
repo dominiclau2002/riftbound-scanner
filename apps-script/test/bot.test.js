@@ -525,5 +525,9 @@ test('image API errors other than 404 are logged and not remembered', () => {
   assert.ok(e.rows('log').some((r) => /API answered HTTP 403 for "blade dancer"/.test(r[3])));
   mode = 200;
   e.handle(e.msg('/price irelia blade dancer'));
-  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 1, 'retried, not remembered as "none"');
+  assert.equal(calls.length, 1, 'paused after the 403: no second request');
+  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 0);
+  e.ctx.CacheService.getScriptCache().store['img:pause'] && delete e.ctx.CacheService.getScriptCache().store['img:pause'];
+  e.handle(e.msg('/price irelia blade dancer'));
+  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 1, 'after the pause: retried, not remembered as "none"');
 });

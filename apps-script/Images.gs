@@ -83,6 +83,8 @@ var Images = {
   // One API request, at least 1 s after the previous one. Returns rows or null.
   fetchName_: function (name) {
     var cache = CacheService.getScriptCache();
+    // After a refusal (403 bot challenge, 5xx), stop asking for 6 hours instead of hammering the site.
+    if (cache.get('img:pause')) return null;
     var last = Number(cache.get('img:last') || 0);
     var wait = last + IMAGES_GAP_MS - Date.now();
     if (wait > 0) Utilities.sleep(wait);
@@ -98,7 +100,9 @@ var Images = {
     if (code === 404) return []; // the API's answer for "no card by this name"
     if (code !== 200) {
       // Anything else (403 from bot protection, 5xx...) is not "no image": log it and record nothing.
-      Log.warn('images', 'API answered HTTP ' + code + ' for "' + name + '": ' + res.getContentText().slice(0, 120).replace(/\s+/g, ' '));
+      Log.warn('images', 'API answered HTTP ' + code + ' for "' + name + '": ' + res.getContentText().slice(0, 120).replace(/\s+/g, ' ') +
+        ' (image lookups paused for 6 h)');
+      cache.put('img:pause', String(code), 21600);
       return null;
     }
     try { return JSON.parse(res.getContentText()).data || []; } catch (e) {

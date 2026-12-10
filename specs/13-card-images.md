@@ -51,6 +51,10 @@ Numbers: 1,812 cards, 1,120 distinct names (115 runes and tokens, 65 signature c
 
 Bulk download or re-hosting of images. Images for sealed products.
 
+## Live finding (2026-12-10)
+
+From Apps Script every API request gets HTTP 403 with Cloudflare's "Just a moment..." bot challenge (requests from a home connection get 200). Images therefore do not work from the bot. The bot does not route around the challenge (their terms forbid bypassing access controls); it logs the refusal and pauses lookups for 6 hours. Options: the site owner allowlists or offers an API key, or another image source.
+
 ## Open questions
 
 Settled while building: 4 (signature `*` kept for some sets; exact match only), 5 (Legends use the archetype). Settled live: 2 (Telegram `sendPhoto` shows the WebP URL as a photo). Still open: 1, 3.
