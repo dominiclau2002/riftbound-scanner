@@ -1,5 +1,7 @@
 # 13 Card images
 
+**Status: disabled** (`Config.IMAGES_ENABLED = false` in `apps-script/Config.gs`) until the source allows requests from Apps Script. The code stays.
+
 ## Goal
 
 Show the card art in the bot (and the sheet's chart tab), using the free Nine-Tailed Fox card API, without loading that site.

@@ -174,14 +174,14 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   assert.match(search.text, /\n-{30}\n<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
   assert.match(search.text, /Normal \$3\.10 · Foil \$10\.00/);
   const buttons = search.reply_markup.inline_keyboard[0];
-  assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F'], ['1 🖼', 'i:700001']]);
+  assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F']]);
   for (const row of search.reply_markup.inline_keyboard) for (const b of row) assert.ok(Buffer.byteLength(b.callback_data) <= 64);
 
   e.handle(e.press('a:700001:F', search.reply_markup));
   const answers = () => e.tgCalls.filter((c) => c.method === 'answerCallbackQuery').map((c) => c.payload.text);
   assert.deepEqual(answers(), ['Added']);
   const edit = e.tgCalls.find((c) => c.method === 'editMessageReplyMarkup');
-  assert.deepEqual(edit.payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['1 + Normal', '1 ✓ Foil', '1 🖼']);
+  assert.deepEqual(edit.payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['1 + Normal', '1 ✓ Foil']);
   assert.equal(e.rows('watchlist').length, 1);
   assert.deepEqual(e.rows('watchlist')[0].slice(0, 2).concat(e.rows('watchlist')[0].slice(4)), [700001, 'Foil', 10, 10, 'active', '-1001']);
   assert.match(e.rows('watchlist')[0][2], /Dom \(7\)/);
@@ -375,6 +375,7 @@ const API = {
 function imgEnv(api = API) {
   const calls = [];
   const e = env({ cardApi: (name) => { calls.push(name); return typeof api === 'function' ? api(name) : (api[name] ?? null); } });
+  e.ctx.Config.IMAGES_ENABLED = true;
   e.ingest(snapshot('2026-12-09T20:00:00+0000'));
   e.state.replies.sendPhoto = [];
   return { ...e, apiCalls: calls };
@@ -439,6 +440,7 @@ test('API down: no photo, the text reply still goes out, nothing recorded', () =
 
 test('ingest writes the chart image table for mapped cards', () => {
   const e = imgEnv();
+  e.ctx.buildChartTab();
   e.handle(e.press('i:700001'));
   e.ingest(snapshot('2026-12-10T20:00:00+0000'));
   const chart = e.tab('chart');
@@ -519,6 +521,7 @@ test('image API errors other than 404 are logged and not remembered', () => {
   let mode = 403;
   const calls = [];
   const e = env({ cardApi: (name) => { calls.push(name); return mode === 403 ? 'http403' : API[name] ?? null; } });
+  e.ctx.Config.IMAGES_ENABLED = true;
   e.ingest(snapshot('2026-12-09T20:00:00+0000'));
   // fakeHttp: 'http403' -> send a 403 page
   e.handle(e.msg('/price irelia blade dancer'));
@@ -531,4 +534,19 @@ test('image API errors other than 404 are logged and not remembered', () => {
   e.ctx.CacheService.getScriptCache().store['img:pause'] && delete e.ctx.CacheService.getScriptCache().store['img:pause'];
   e.handle(e.msg('/price irelia blade dancer'));
   assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 1, 'after the pause: retried, not remembered as "none"');
+});
+
+test('images switched off: no button, no photo, no API request, chart without image box', () => {
+  const calls = [];
+  const e = env({ cardApi: (n) => { calls.push(n); return API[n] ?? null; } });
+  assert.equal(e.ctx.Config.IMAGES_ENABLED, false);
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  e.handle(e.msg('/search irelia blade'));
+  assert.ok(!JSON.stringify(e.sent.at(-1).reply_markup).includes('🖼'));
+  e.handle(e.msg('/price irelia blade dancer'));
+  e.handle(e.press('i:700001'));
+  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 0);
+  assert.equal(e.tgCalls.filter((c) => c.method === 'answerCallbackQuery').at(-1).payload.text, 'Card images are turned off');
+  assert.deepEqual(calls, []);
+  assert.equal(e.tab('chart').formulas.K3, undefined);
 });

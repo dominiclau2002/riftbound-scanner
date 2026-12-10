@@ -71,12 +71,12 @@ var Commands = {
         var on = watched[Watchlist.key(c.id, f)];
         return { text: (i + 1) + ' ' + (on ? '✓ ' : '+ ') + f, callback_data: 'a:' + c.id + ':' + FINISH_CODE[f] };
       });
-      row.push({ text: (i + 1) + ' 🖼', callback_data: 'i:' + c.id });
-      keyboard.push(row);
+      if (Config.IMAGES_ENABLED) row.push({ text: (i + 1) + ' 🖼', callback_data: 'i:' + c.id });
+      if (row.length) keyboard.push(row);
     });
     lines.push(Commands.DIVIDER);
     if (res.total > res.results.length) lines.push('<i>' + (res.total - res.results.length) + ' more. Add words to narrow it down.</i>');
-    lines.push('Tap + to watch a finish, 🖼 for the card image.');
+    lines.push(Config.IMAGES_ENABLED ? 'Tap + to watch a finish, 🖼 for the card image.' : 'Tap a button to watch that finish.');
     reply(lines.join('\n'), keyboard.length ? { inline_keyboard: keyboard } : null);
   },
 
@@ -140,7 +140,7 @@ var Commands = {
     var lines = Commands.header('Prices</b> · <b>' + Telegram_escapeHtml(arg)).concat(Commands.hintLines_(res.parsed));
     if (!res.results.length) return reply(lines.concat(['No cards found.']).join('\n'));
     // Top match as a photo (spec 13); the text reply follows either way.
-    try {
+    if (Config.IMAGES_ENABLED) try {
       var top = res.results[0].card;
       Images.sendPhoto(chatId, top, index, Commands.cardLine(top) + '\n' + Commands.priceLine(top));
     } catch (e) {
@@ -221,6 +221,7 @@ var Commands = {
   },
 
   imageButton_: function (cq, pid, answer) {
+    if (!Config.IMAGES_ENABLED) return answer('Card images are turned off');
     var index = BotData.index();
     var card = index && index.byId[pid];
     if (!card) return answer('Not in the current data');

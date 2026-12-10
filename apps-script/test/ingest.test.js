@@ -257,7 +257,7 @@ test('install builds the chart tab: picker, key, query and line chart', () => {
   assert.match(chart.formulas.B2, /MATCH\(B1, 'latest'!B2:B, 0\)/);
   assert.match(chart.formulas.A4, /QUERY\('history'!A2:C, "select A, C where B = '"&\$B\$2&"' order by A"/);
   assert.deepEqual({ ...chart.validations.B1 }, { range: 'Z1:Z', show: true, allowInvalid: false });
-  assert.deepEqual(chart.hidden, [26, 27]);
+  assert.deepEqual(chart.hidden, [26]);
   assert.equal(chart.charts.length, 1);
   assert.equal(chart.charts[0].type, 'LINE');
   assert.deepEqual(chart.charts[0].ranges, ['A3:B']);

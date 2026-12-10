@@ -113,6 +113,7 @@ var Images = {
 
   // Image URL for an index card, or null. Looks the name up at most once (per 7 days if none).
   urlFor: function (card, index) {
+    if (!Config.IMAGES_ENABLED) return null;
     var map = Images.load_();
     var hit = map.byId[card.id];
     if (hit && (hit.u || Date.now() - hit.t < IMAGES_RETRY_NONE_MS)) return hit.u;
@@ -161,6 +162,7 @@ var Images = {
 
   // Ingest helper: productId -> URL table for the chart tab's image (mapped cards only).
   writeChartTable: function () {
+    if (!Config.IMAGES_ENABLED) return 0;
     var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(Config.TABS.chart);
     if (!sh || !Config.get('IMAGES_FILE_ID')) return 0;
     var map = Images.load_();

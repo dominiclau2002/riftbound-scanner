@@ -198,6 +198,7 @@ function buildChartTab() {
   sh.insertChart(chart);
 
   // Card image (spec 13): productId -> URL table in hidden AA:AB, filled at ingest for mapped cards.
+  if (!Config.IMAGES_ENABLED) return;
   sh.getRange('K2').setValue('Card image').setFontWeight('bold');
   sh.getRange('K3:K22').merge();
   sh.getRange('K3').setFormula(
