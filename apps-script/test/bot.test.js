@@ -197,6 +197,8 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   e.flushAll();
   const add = e.sent.at(-1);
   assert.match(add.text, /Riven, The Exile \(Signature\)/);
+  assert.match(add.text, /RAD · <code>173\*\/167<\/code>/);
+  assert.doesNotMatch(search.text, /<code>/, 'plain numbers stay plain');
   e.handle(e.press(add.reply_markup.inline_keyboard[0][0].callback_data, add.reply_markup));
   assert.equal(answers().at(-1), 'Added');
   assert.equal(e.rows('watchlist').length, 2);

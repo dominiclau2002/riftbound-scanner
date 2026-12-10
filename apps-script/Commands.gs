@@ -26,8 +26,14 @@ var Commands = {
 
   money: function (v) { return v === null || v === undefined || v === '' ? 'n/a' : '$' + Number(v).toFixed(2); },
 
+  // Telegram turns "/167" after "*" into a tappable bot command; inside <code> it stays text.
+  numberHtml: function (disp) {
+    var esc = Telegram_escapeHtml(disp || '');
+    return esc.indexOf('*/') === -1 ? esc : esc.replace(/(\S*\*\/\S*)/, '<code>$1</code>');
+  },
+
   cardLine: function (c) {
-    return '<b>' + Telegram_escapeHtml(c.name) + '</b> · ' + Telegram_escapeHtml(c.disp || c.set || '') +
+    return '<b>' + Telegram_escapeHtml(c.name) + '</b> · ' + Commands.numberHtml(c.disp || c.set || '') +
       ' · ' + Telegram_escapeHtml(c.rarity || '');
   },
 

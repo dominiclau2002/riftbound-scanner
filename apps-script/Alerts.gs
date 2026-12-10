@@ -37,7 +37,7 @@ var Alerts = {
     if (!result.moves.length && !result.missing.length && !result.back.length) return null;
     var esc = Telegram_escapeHtml;
     var label = function (p, finish) {
-      return '<b>' + esc(p.name) + '</b> · ' + esc((p.number && p.number.display) || p.setCode || '') + ' · ' + finish;
+      return '<b>' + esc(p.name) + '</b> · ' + Commands.numberHtml((p.number && p.number.display) || p.setCode || '') + ' · ' + finish;
     };
     var lines = ['<b>Riftbound price alerts</b> · ' + dateText];
     result.moves.forEach(function (m) {
