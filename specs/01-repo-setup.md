@@ -21,11 +21,12 @@ Nothing.
 
 ## Scope
 
-- Update the existing `package.json` (keep name, repository and the clasp dev dependency): `"type": "module"`, `"license": "MIT"` (matches `LICENSE`), `"engines": {"node": ">=20"}`, remove `"main"`, no runtime dependencies, scripts:
-  - `test`: `node --test sync/test apps-script/test`
+- Update the existing `package.json` (keep name, repository and the clasp dev dependency): `"type": "module"`, `"license": "MIT"` (matches `LICENSE`), `"engines": {"node": ">=22"}`, remove `"main"`, no runtime dependencies, scripts:
+  - `test`: `node --test 'sync/test/**/*.test.js' 'apps-script/test/**/*.test.js'` (Node 21+ treats positional args as globs; bare folder names fail with MODULE_NOT_FOUND)
   - `push`: `npx clasp push --force`
 - `.gitignore`: `node_modules/`, `.env`, `*.log`, `.clasprc.json`, `snapshot*.json` (local debug output).
 - `.clasp.json` with the Script ID and `"rootDir": "apps-script"`.
+- `.claspignore` (repo root, patterns relative to `rootDir`) that pushes only `appsscript.json` and `*.gs`, so `apps-script/test/` never reaches the Apps Script project.
 - `apps-script/appsscript.json`:
   - `"timeZone": "Asia/Singapore"`, `"runtimeVersion": "V8"`, `"exceptionLogging": "STACKDRIVER"`
   - `"webapp": {"executeAs": "USER_DEPLOYING", "access": "ANYONE_ANONYMOUS"}`

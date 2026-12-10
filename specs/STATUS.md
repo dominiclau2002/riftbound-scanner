@@ -4,7 +4,7 @@ Update this file at the end of every stage. A stage is `done` only when every ac
 
 | # | Stage | Status | Date | Notes |
 |---|---|---|---|---|
-| 01 | Repo setup | todo | | |
+| 01 | Repo setup | done | 2026-12-10 | All 4 checks pass. `npm test` exits 0 with 0 tests; push uploaded only `appsscript.json` and the remote shows `Asia/Singapore` (checked by pulling it back); no secrets in `git status`; `drive.file` scope. Spec changes: test script uses globs (Node 21+), `engines` `>=22`, `.claspignore` added. |
 | 02 | TCGCSV client | todo | | |
 | 03 | Snapshot builder | todo | | |
 | 04 | Apps Script foundation | todo | | |

@@ -1,0 +1,6 @@
+**/**
+!appsscript.json
+!*.gs
+test/**
+.git/**
+node_modules/**
