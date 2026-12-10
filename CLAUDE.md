@@ -18,3 +18,4 @@ This repo is built with spec-driven development. Follow these rules in every ses
 - The snapshot is written only by the ingest endpoint. Bot commands never modify it.
 - Node code: Node 20+, ES modules, no runtime dependencies. Tests use `node --test`.
 - Apps Script code: V8 runtime. Pure logic (parsing, search, formatting) must not touch Apps Script globals, so it can be tested in Node.
+- DO NOT include any attribution to Claude in any commit message, code or PR logs.
