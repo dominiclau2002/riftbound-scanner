@@ -25,7 +25,7 @@ GitHub Actions (sync.yml, daily)                    Apps Script (bound to the Go
 
 - All TCGCSV traffic comes from GitHub Actions, with a custom User-Agent and at least 100 ms between requests (about 32 requests a day).
 - Apps Script owns the data: snapshot and search index in Drive, the `latest`, `history`, `chart`, `watchlist`, `outbox` and `log` tabs.
-- The bot polls Telegram every minute (Telegram webhooks do not work with Apps Script).
+- Telegram sends each command to a Cloudflare Worker relay, which passes it to the web app at once (Telegram webhooks cannot call Apps Script directly). Without the relay the bot polls every minute.
 - The design and every rule are in [`specs/`](specs/00-overview.md). Card terms are in [`specs/glossary.md`](specs/glossary.md). Progress and decisions are in [`specs/STATUS.md`](specs/STATUS.md).
 
 ## Setup
@@ -48,7 +48,11 @@ You need Node 22+, a Google account, a Telegram account and a GitHub account.
    - Secrets: `WEBAPP_URL` (step 6), `INGEST_SECRET` (step 4)
    - Variable: `TCGCSV_USER_AGENT` = `RiftboundScanner/1.0 (+https://github.com/<you>/riftbound-scanner)`
    - `sync.yml` must be on the default branch: GitHub runs schedules and manual runs only from there.
-8. **First run.** Actions > sync > Run workflow. The job summary shows products and history rows. In the group, send `/help`.
+8. **Instant replies (relay).** Without this the bot answers once a minute.
+   - Add `RELAY_SECRET=` (`openssl rand -hex 32`) and `WEBAPP_URL=` to `.env` (see `.env.example`).
+   - `./worker/deploy.sh` logs in to Cloudflare (free account), deploys `worker/relay.js` and sets its two secrets from `.env`. It prints the `https://…workers.dev` URL.
+   - Script Properties: `RELAY_SECRET` (same value) and `TELEGRAM_WEBHOOK_URL` (the Worker URL). Within a minute `tick` registers the webhook and stops polling. Remove `TELEGRAM_WEBHOOK_URL` to go back to polling.
+9. **First run.** Actions > sync > Run workflow. The job summary shows products and history rows. In the group, send `/help`.
 
 ## Bot commands
 
