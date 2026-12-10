@@ -169,7 +169,8 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   e.flushAll();
   const search = e.sent.at(-1);
   assert.match(search.text, /<b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Rare/);
-  assert.match(search.text, /<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
+  assert.match(search.text, /^<b>Search<\/b> · <b>irelia blade<\/b>\n-{30}\n1\. /);
+  assert.match(search.text, /\n-{30}\n<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
   assert.match(search.text, /Normal \$3\.10 · Foil \$10\.00/);
   const buttons = search.reply_markup.inline_keyboard[0];
   assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F']]);
@@ -215,7 +216,7 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
 
   e.handle(e.msg('/list'));
   e.flushAll();
-  assert.match(e.sent.at(-1).text, /Riven, The Exile \(Signature\).*Foil\n    ⚪ \$997\.51 \(0\.0% since added at \$997\.51\)/s);
+  assert.match(e.sent.at(-1).text, /Riven, The Exile \(Signature\).*Foil\n    ➖ \$997\.51 \(0\.0% since added at \$997\.51\)/s);
 
   e.handle(e.msg('/alert 12'));
   e.handle(e.msg('/alert 0'));
@@ -254,7 +255,7 @@ test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back
   assert.equal(r.alertsQueued, 1);
   let text = alerts()[0];
   assert.match(text, /<b>Riftbound price alerts<\/b> · 10 Dec 2026/);
-  assert.match(text, /🔴 ▼ <b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Normal\n   \$3\.10 → \$2\.48 \(−20\.0%\)\n-{30}\n🟢 ▲ <b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Foil\n   \$10\.00 → \$10\.60 \(\+6\.0%\)/);
+  assert.match(text, /<b>Riftbound price alerts<\/b> · 10 Dec 2026\n-{30}\n📉 <b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Normal\n   \$3\.10 → \$2\.48 \(−20\.0%\)\n-{30}\n📈 <b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Foil\n   \$10\.00 → \$10\.60 \(\+6\.0%\)/);
   assert.doesNotMatch(text, /Riven/);
   const wl = e.ctx.Watchlist.read();
   assert.equal(wl.find((w) => w.productId === 700001 && w.finish === 'Foil').lastAlertPrice, 10.6);
@@ -273,7 +274,7 @@ test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back
   assert.equal(e.ingest(noRiven('2026-12-12T20:00:00+0000')).alertsQueued, 0);
   e.handle(e.msg('/list'));
   e.flushAll();
-  assert.match(e.sent.findLast((m) => /<b>Watchlist<\/b>/.test(m.text)).text, /not in current data/);
+  assert.match(e.sent.findLast((m) => /<b>Watchlist \(\d+\)<\/b>\n-{30}\n/.test(m.text)).text, /not in current data/);
   const back = e.ingest(snapshot('2026-12-13T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.6); price(s, 700001, 'Normal', 2.48); price(s, 724654, 'Foil', 1037.41); }));
   assert.equal(back.alertsQueued, 1);
   assert.match(alerts().at(-1), /Back in the data: Riven, The Exile \(Signature\) · Foil/);

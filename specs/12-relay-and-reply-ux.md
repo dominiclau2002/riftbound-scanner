@@ -29,8 +29,8 @@ Bot replies in a few seconds instead of up to a minute, clearer reply formatting
 ### Reply format
 
 - Card number in a code box: `<code>RAD · 173*/167</code>` (also stops `/167` becoming a command link).
-- A dashed divider line between items in `/search`, `/add`, `/price`, `/list`, `/remove` and alerts.
-- Price moves: 🟢 for a rise, 🔴 for a fall (Telegram cannot color text), in alerts and `/list`.
+- A dashed divider line under every header (`Search · <query>`, `Add · <query>`, `Prices · <query>`, `Remove`, `Watchlist (n)`, the alert title, `/help` sections), between items, and above the closing lines and the limit footer.
+- Price moves: 📈 for a rise, 📉 for a fall (Telegram cannot color text and Unicode has no green up arrow), in alerts and `/list`.
 - Every command reply ends with the group limit: `Group limit 20 messages/min · <n> sent in the last minute`.
 
 ### Sheet

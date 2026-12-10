@@ -39,23 +39,23 @@ var Alerts = {
     var label = function (p, finish) {
       return '<b>' + esc(p.name) + '</b> · ' + Commands.numberHtml((p.number && p.number.display) || p.setCode || '') + ' · ' + finish;
     };
-    var lines = ['<b>Riftbound price alerts</b> · ' + dateText];
+    var lines = ['<b>Riftbound price alerts</b> · ' + dateText, Commands.DIVIDER];
     result.moves.forEach(function (m, i) {
       if (i) lines.push(Commands.DIVIDER);
-      lines.push(Commands.moveMark(m.change) + (m.change > 0 ? ' ▲ ' : ' ▼ ') + label(m.p, m.w.finish));
+      lines.push(Commands.moveMark(m.change) + ' ' + label(m.p, m.w.finish));
       lines.push('   ' + Commands.money(m.from) + ' → ' + Commands.money(m.to) + ' (' + Commands.pct(m.change) + ')');
     });
     if (result.back.length) {
-      lines.push('');
+      lines.push(Commands.DIVIDER);
       lines.push('Back in the data: ' + result.back.map(function (b) { return esc(b.p.name) + ' · ' + b.w.finish; }).join('; '));
     }
     if (result.missing.length) {
-      lines.push('');
+      lines.push(Commands.DIVIDER);
       lines.push("Not in today's data: " + result.missing.map(function (w) {
         return esc((namesById && namesById[w.productId]) || ('product ' + w.productId)) + ' · ' + w.finish;
       }).join('; '));
     }
-    lines.push('');
+    lines.push(Commands.DIVIDER);
     lines.push('Threshold ' + pct + '%. /list for all watched cards.');
     return lines.join('\n');
   },

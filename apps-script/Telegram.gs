@@ -218,7 +218,7 @@ var Bot = {
 
   reply: function (chatId, text, replyMarkup) {
     // The footer counts this reply too (one message unless it is very long).
-    var parts = Telegram_split(text + '\n\n' + Bot.footer(1));
+    var parts = Telegram_split(text + '\n' + Commands.DIVIDER + '\n' + Bot.footer(1));
     for (var i = 0; i < parts.length; i++) {
       var params = { chat_id: chatId, text: parts[i], parse_mode: 'HTML', disable_web_page_preview: true };
       if (i === parts.length - 1 && replyMarkup) params.reply_markup = replyMarkup;

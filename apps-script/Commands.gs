@@ -33,8 +33,11 @@ var Commands = {
     return disp ? '<code>' + Telegram_escapeHtml(disp) + '</code>' : '';
   },
 
-  // 🟢 rise, 🔴 fall (Telegram cannot color text).
-  moveMark: function (change) { return change > 0 ? '🟢' : change < 0 ? '🔴' : '⚪'; },
+  // 📈 rise, 📉 fall (Telegram cannot color text; no green up-arrow emoji exists).
+  moveMark: function (change) { return change > 0 ? '📈' : change < 0 ? '📉' : '➖'; },
+
+  // Header line, then a divider before the data.
+  header: function (title) { return ['<b>' + title + '</b>', Commands.DIVIDER]; },
 
   cardLine: function (c) {
     return '<b>' + Telegram_escapeHtml(c.name) + '</b> · ' + Commands.numberHtml(c.disp || c.set || '') +
@@ -54,8 +57,9 @@ var Commands = {
     var index = BotData.index();
     if (!index) return reply(NO_DATA);
     var res = Search_run(index, arg, 8);
-    var lines = Commands.hintLines_(res.parsed);
-    if (!res.results.length) return reply(lines.concat(['No cards found for <b>' + Telegram_escapeHtml(arg) + '</b>.']).join('\n'));
+    var lines = Commands.header((cmd === 'add' ? 'Add' : 'Search') + '</b> · <b>' + Telegram_escapeHtml(arg))
+      .concat(Commands.hintLines_(res.parsed));
+    if (!res.results.length) return reply(lines.concat(['No cards found.']).join('\n'));
     var watched = Watchlist.keys();
     var keyboard = [];
     res.results.forEach(function (r, i) {
@@ -69,6 +73,7 @@ var Commands = {
       });
       if (row.length) keyboard.push(row);
     });
+    lines.push(Commands.DIVIDER);
     if (res.total > res.results.length) lines.push('<i>' + (res.total - res.results.length) + ' more. Add words to narrow it down.</i>');
     lines.push('Tap a button to watch that finish.');
     reply(lines.join('\n'), keyboard.length ? { inline_keyboard: keyboard } : null);
@@ -84,7 +89,7 @@ var Commands = {
       rows = rows.filter(function (w) { return ids[w.productId]; });
       if (!rows.length) return reply('No watched cards match <b>' + Telegram_escapeHtml(arg) + '</b>.');
     }
-    var lines = ['Tap to stop watching:'];
+    var lines = Commands.header('Remove').concat(['Tap a button to stop watching:', Commands.DIVIDER]);
     var keyboard = [];
     rows.forEach(function (w, i) {
       var c = index && index.byId[w.productId];
@@ -99,7 +104,7 @@ var Commands = {
     var rows = Watchlist.read();
     if (!rows.length) return reply('The watchlist is empty. Use /add to watch a card.');
     var index = BotData.index();
-    var lines = ['<b>Watchlist</b> (' + rows.length + ')'];
+    var lines = Commands.header('Watchlist (' + rows.length + ')');
     rows.forEach(function (w, i) {
       var c = index && index.byId[w.productId];
       if (i) lines.push(Commands.DIVIDER);
@@ -116,6 +121,7 @@ var Commands = {
       lines.push(head);
       lines.push('    ' + tail);
     });
+    lines.push(Commands.DIVIDER);
     lines.push('Alert threshold ' + (Config.get('ALERT_PCT') || Config.DEFAULT_ALERT_PCT) + '%.');
     reply(lines.join('\n'));
   },
@@ -130,8 +136,8 @@ var Commands = {
     var index = BotData.index();
     if (!index) return reply(NO_DATA);
     var res = Search_run(index, arg, 3);
-    var lines = Commands.hintLines_(res.parsed);
-    if (!res.results.length) return reply(lines.concat(['No cards found for <b>' + Telegram_escapeHtml(arg) + '</b>.']).join('\n'));
+    var lines = Commands.header('Prices</b> · <b>' + Telegram_escapeHtml(arg)).concat(Commands.hintLines_(res.parsed));
+    if (!res.results.length) return reply(lines.concat(['No cards found.']).join('\n'));
     res.results.forEach(function (r, i) {
       if (i) lines.push(Commands.DIVIDER);
       lines.push(Commands.cardLine(r.card));
@@ -152,13 +158,14 @@ var Commands = {
   helpText: function () {
     return [
       '<b>Riftbound price bot</b>',
+      Commands.DIVIDER,
       '/search &lt;query&gt; find cards, tap + to watch',
       '/add &lt;query&gt; same as /search',
       '/remove [query] stop watching',
       '/list watched cards and price change',
       '/price &lt;query&gt; prices of the top 3 matches',
       '/alert [percent] show or set the alert threshold',
-      '',
+      Commands.DIVIDER,
       '<b>Queries</b>: names (typos ok), numbers like <code>RAD 173*</code> or <code>173</code>, plus filter words:',
       'type: leg, cu, unit, spell, gear, bf, rune, token',
       'rarity: common, uc, rare, ep, sc',
