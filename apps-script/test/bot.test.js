@@ -168,7 +168,8 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   e.handle(e.msg('/search irelia blade'));
   e.flushAll();
   const search = e.sent.at(-1);
-  assert.match(search.text, /<b>Irelia, Blade Dancer<\/b> · RAD · 195\/221 · Rare/);
+  assert.match(search.text, /<b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Rare/);
+  assert.match(search.text, /<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
   assert.match(search.text, /Normal \$3\.10 · Foil \$10\.00/);
   const buttons = search.reply_markup.inline_keyboard[0];
   assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F']]);
@@ -197,8 +198,7 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   e.flushAll();
   const add = e.sent.at(-1);
   assert.match(add.text, /Riven, The Exile \(Signature\)/);
-  assert.match(add.text, /RAD · <code>173\*\/167<\/code>/);
-  assert.doesNotMatch(search.text, /<code>/, 'plain numbers stay plain');
+  assert.match(add.text, /<code>RAD · 173\*\/167<\/code>/);
   e.handle(e.press(add.reply_markup.inline_keyboard[0][0].callback_data, add.reply_markup));
   assert.equal(answers().at(-1), 'Added');
   assert.equal(e.rows('watchlist').length, 2);
@@ -215,7 +215,7 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
 
   e.handle(e.msg('/list'));
   e.flushAll();
-  assert.match(e.sent.at(-1).text, /Riven, The Exile \(Signature\).*Foil\n    \$997\.51 \(0\.0% since added at \$997\.51\)/s);
+  assert.match(e.sent.at(-1).text, /Riven, The Exile \(Signature\).*Foil\n    ⚪ \$997\.51 \(0\.0% since added at \$997\.51\)/s);
 
   e.handle(e.msg('/alert 12'));
   e.handle(e.msg('/alert 0'));
@@ -254,7 +254,7 @@ test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back
   assert.equal(r.alertsQueued, 1);
   let text = alerts()[0];
   assert.match(text, /<b>Riftbound price alerts<\/b> · 10 Dec 2026/);
-  assert.match(text, /▼ <b>Irelia, Blade Dancer<\/b> · RAD · 195\/221 · Normal\n   \$3\.10 → \$2\.48 \(−20\.0%\)\n▲ <b>Irelia, Blade Dancer<\/b> · RAD · 195\/221 · Foil\n   \$10\.00 → \$10\.60 \(\+6\.0%\)/);
+  assert.match(text, /🔴 ▼ <b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Normal\n   \$3\.10 → \$2\.48 \(−20\.0%\)\n-{30}\n🟢 ▲ <b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Foil\n   \$10\.00 → \$10\.60 \(\+6\.0%\)/);
   assert.doesNotMatch(text, /Riven/);
   const wl = e.ctx.Watchlist.read();
   assert.equal(wl.find((w) => w.productId === 700001 && w.finish === 'Foil').lastAlertPrice, 10.6);
@@ -273,7 +273,7 @@ test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back
   assert.equal(e.ingest(noRiven('2026-12-12T20:00:00+0000')).alertsQueued, 0);
   e.handle(e.msg('/list'));
   e.flushAll();
-  assert.match(e.sent.at(-1).text, /not in current data/);
+  assert.match(e.sent.findLast((m) => /<b>Watchlist<\/b>/.test(m.text)).text, /not in current data/);
   const back = e.ingest(snapshot('2026-12-13T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.6); price(s, 700001, 'Normal', 2.48); price(s, 724654, 'Foil', 1037.41); }));
   assert.equal(back.alertsQueued, 1);
   assert.match(alerts().at(-1), /Back in the data: Riven, The Exile \(Signature\) · Foil/);
@@ -300,4 +300,63 @@ test('index cache: chunks under 100 KB keyed by stamp, Drive read only once', ()
   e.ctx.BotData.index();
   const reads = e.ctx.UrlFetchApp.calls.filter((c) => /alt=media/.test(c.url)).length;
   assert.equal(reads, 1);
+});
+
+// --- spec 12: relay
+
+const RELAY = 'r'.repeat(64);
+function relayEnv() {
+  const e = env();
+  e.props.RELAY_SECRET = RELAY;
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  const post = (body) => JSON.parse(e.ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
+  return { ...e, post };
+}
+
+test('relay: telegram action replies at once, auth is separate from ingest, duplicates handled once', () => {
+  const e = relayEnv();
+  const u = e.msg('/help');
+  assert.deepEqual(e.post({ secret: RELAY, action: 'telegram', update: u }), { ok: true, handled: 'handled' });
+  assert.equal(e.sent.length, 1, 'sent immediately, no outbox flush needed');
+  assert.match(e.sent[0].text, /Riftbound price bot/);
+  assert.equal(e.rows('outbox').length, 0);
+  assert.deepEqual(e.post({ secret: RELAY, action: 'telegram', update: u }), { ok: true, handled: 'duplicate' });
+  assert.equal(e.sent.length, 1);
+  assert.equal(e.post({ secret: SECRET, action: 'telegram', update: e.msg('/help') }).error, 'unauthorized', 'ingest secret cannot drive the bot');
+  assert.equal(e.post({ secret: RELAY, action: 'ingest', stamp: 'x', gzipBase64: 'x' }).error, 'unauthorized', 'relay secret cannot ingest');
+  assert.equal(e.post({ secret: RELAY, action: 'telegram', update: e.msg('/help', '-999') }).handled, 'ignored');
+});
+
+test('relay: tick registers the webhook once and stops polling; removing the URL goes back', () => {
+  const e = relayEnv();
+  e.props.TELEGRAM_WEBHOOK_URL = 'https://relay.example.workers.dev/';
+  e.ctx.tick();
+  e.ctx.tick();
+  const calls = (m) => e.tgCalls.filter((c) => c.method === m);
+  assert.equal(calls('setWebhook').length, 1);
+  assert.deepEqual({ ...calls('setWebhook')[0].payload }, { url: 'https://relay.example.workers.dev/', secret_token: RELAY, allowed_updates: ['message', 'callback_query'] });
+  assert.equal(calls('getUpdates').length, 0);
+  delete e.props.TELEGRAM_WEBHOOK_URL;
+  e.ctx.tick();
+  assert.equal(calls('deleteWebhook').length, 1);
+  assert.equal(calls('getUpdates').length, 1);
+});
+
+test('relay: secrets survive resetAll and RELAY_SECRET is redacted', () => {
+  const e = relayEnv();
+  e.props.TELEGRAM_WEBHOOK_URL = 'https://relay.example.workers.dev/';
+  e.ctx.resetAll();
+  assert.equal(e.props.RELAY_SECRET, RELAY);
+  assert.equal(e.props.TELEGRAM_WEBHOOK_URL, 'https://relay.example.workers.dev/');
+  assert.equal(e.ctx.Log.redact('x ' + RELAY), 'x [redacted]');
+});
+
+test('immediate reply falls back to the outbox on 429 and keeps the wait', () => {
+  const e = relayEnv();
+  e.state.replies.sendMessage = [{ code: 429, body: { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 30 } } }];
+  e.post({ secret: RELAY, action: 'telegram', update: e.msg('/help') });
+  const q = e.rows('outbox');
+  assert.equal(q.length, 1);
+  assert.equal(q[0][7], 'queued');
+  assert.ok(new Date(q[0][5]).getTime() > Date.now() + 25000);
 });

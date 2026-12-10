@@ -21,7 +21,7 @@ function resetAll() {
 
   // 2. Properties, except the secrets.
   Object.keys(all).forEach(function (k) {
-    if (Config.SECRET_KEYS.indexOf(k) === -1) {
+    if (Config.SECRET_KEYS.indexOf(k) === -1 && Config.KEEP_KEYS.indexOf(k) === -1) {
       props.deleteProperty(k);
       removed.properties.push(k);
     }

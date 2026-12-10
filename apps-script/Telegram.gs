@@ -90,8 +90,11 @@ var Outbox = {
 
   // One row per part. replyMarkup (object or null) goes on the last part.
   enqueue: function (chatId, text, replyMarkup) {
+    return Outbox.enqueueParts(chatId, Telegram_split(text), replyMarkup);
+  },
+
+  enqueueParts: function (chatId, parts, replyMarkup) {
     var sh = Outbox.sheet_();
-    var parts = Telegram_split(text);
     var now = new Date().toISOString();
     var rows = parts.map(function (part, i) {
       var markup = i === parts.length - 1 && replyMarkup ? JSON.stringify(replyMarkup) : '';
@@ -132,6 +135,7 @@ var Outbox = {
       lastSend = now();
 
       if (res.ok) {
+        Bot.noteSend();
         row[C.status] = 'sent';
         row[C.lastError] = '';
         out.sent += 1;
@@ -182,5 +186,57 @@ var Outbox = {
     sh.getRange(2, 1, values.length, 9).clearContent();
     if (keep.length) sh.getRange(2, 1, keep.length, 9).setValues(keep);
     return values.length - keep.length;
+  },
+};
+
+// Command replies: sent at once. Only on 429 or a retryable error does the rest go to the outbox.
+var Bot = {
+  LIMIT_PER_MIN: 20,
+  KEY: 'sends',
+
+  recent_: function (nowMs) {
+    var list = [];
+    try { list = JSON.parse(CacheService.getScriptCache().get(Bot.KEY) || '[]'); } catch (e) { list = []; }
+    return list.filter(function (t) { return t > nowMs - 60000; });
+  },
+
+  noteSend: function () {
+    try {
+      var now = Date.now();
+      var list = Bot.recent_(now);
+      list.push(now);
+      CacheService.getScriptCache().put(Bot.KEY, JSON.stringify(list), 120);
+    } catch (e) {
+      // the counter is informational only
+    }
+  },
+
+  footer: function (extra) {
+    var n = Bot.recent_(Date.now()).length + (extra || 0);
+    return '<i>Group limit ' + Bot.LIMIT_PER_MIN + ' messages/min · ' + n + ' sent in the last minute</i>';
+  },
+
+  reply: function (chatId, text, replyMarkup) {
+    // The footer counts this reply too (one message unless it is very long).
+    var parts = Telegram_split(text + '\n\n' + Bot.footer(1));
+    for (var i = 0; i < parts.length; i++) {
+      var params = { chat_id: chatId, text: parts[i], parse_mode: 'HTML', disable_web_page_preview: true };
+      if (i === parts.length - 1 && replyMarkup) params.reply_markup = replyMarkup;
+      var res = tg('sendMessage', params);
+      if (res.ok) { Bot.noteSend(); continue; }
+      if (res.retryAfter || res.retryable) {
+        Outbox.enqueueParts(chatId, parts.slice(i), replyMarkup);
+        var q = Outbox.sheet_();
+        if (res.retryAfter) {
+          // Respect Telegram's wait for the queued rows.
+          var last = q.getLastRow();
+          var first = last - (parts.length - i) + 1;
+          var until = new Date(Date.now() + res.retryAfter * 1000).toISOString();
+          q.getRange(first, 6, parts.length - i, 1).setValues(parts.slice(i).map(function () { return [until]; }));
+        }
+      }
+      return false;
+    }
+    return true;
   },
 };

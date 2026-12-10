@@ -29,7 +29,7 @@ test('install: six tabs with headers, one trigger, properties, secrets untouched
   assert.deepEqual(names, ['latest', 'history', 'chart', 'watchlist', 'outbox', 'log', 'Sheet1']);
   const h = Object.fromEntries(e.ss.sheets.map((s) => [s.name, s.rows[0]]));
   assert.deepEqual(h.latest, ['key', 'label', 'set', 'number', 'name', 'rarity', 'type', 'variant', 'finish',
-    'market', 'low', 'mid', 'high', 'productId', 'url', 'stamp']);
+    'market', 'low', 'mid', 'highest listing', 'productId', 'url', 'stamp']);
   assert.deepEqual(h.history, ['date', 'key', 'market']);
   assert.deepEqual(h.watchlist, ['productId', 'finish', 'addedBy', 'addedAt', 'baselinePrice', 'lastAlertPrice', 'status']);
   assert.deepEqual(h.outbox, ['id', 'createdAt', 'chatId', 'text', 'replyMarkup', 'notBefore', 'attempts', 'status', 'lastError']);

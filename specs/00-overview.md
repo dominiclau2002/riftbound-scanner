@@ -161,6 +161,7 @@ apps-script/
 | 09 | `09-commands-and-watchlist.md` | `/search` `/add` `/remove` `/list` `/price` `/alert` `/help` |
 | 10 | `10-alerts.md` | Price alerts computed at ingest |
 | 11 | `11-end-to-end-and-readme.md` | Full run, failure drills, README |
+| 12 | `12-relay-and-reply-ux.md` | Cloudflare relay for instant replies, reply formatting |
 
 ## Conventions
 

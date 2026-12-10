@@ -3,9 +3,12 @@
 
 var Config = {
   SECRET_KEYS: ['INGEST_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'],
+  // Kept by resetAll() like the secrets, but not required by install() (spec 12, relay).
+  KEEP_KEYS: ['RELAY_SECRET', 'TELEGRAM_WEBHOOK_URL'],
+  REDACT_KEYS: ['INGEST_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'RELAY_SECRET'],
   SCHEMA_VERSION: 1,
   // Bump with every web app deployment, so a stale deployment is easy to spot (doGet, status).
-  CODE_VERSION: '2026-12-10.4',
+  CODE_VERSION: '2026-12-10.5',
   UNPRICED_LIMIT: 0.10,
   DEFAULT_ALERT_PCT: 5,
   TIME_ZONE: 'Asia/Singapore',
@@ -22,7 +25,7 @@ var Config = {
   TAB_ORDER: ['latest', 'history', 'chart', 'watchlist', 'outbox', 'log'],
   HEADERS: {
     latest: ['key', 'label', 'set', 'number', 'name', 'rarity', 'type', 'variant', 'finish',
-      'market', 'low', 'mid', 'high', 'productId', 'url', 'stamp'],
+      'market', 'low', 'mid', 'highest listing', 'productId', 'url', 'stamp'],
     history: ['date', 'key', 'market'],
     watchlist: ['productId', 'finish', 'addedBy', 'addedAt', 'baselinePrice', 'lastAlertPrice', 'status'],
     outbox: ['id', 'createdAt', 'chatId', 'text', 'replyMarkup', 'notBefore', 'attempts', 'status', 'lastError'],
@@ -58,7 +61,7 @@ var Config = {
   // Current values of the secret properties, for redaction. Empty ones are skipped.
   secretValues: function () {
     var props = PropertiesService.getScriptProperties();
-    return Config.SECRET_KEYS
+    return Config.REDACT_KEYS
       .map(function (k) { return props.getProperty(k); })
       .filter(function (v) { return v !== null && v !== undefined && String(v).length > 0; });
   },

@@ -12,7 +12,7 @@ var Commands = {
     var cmd = m[1].toLowerCase();
     var arg = (m[2] || '').trim();
     var chatId = msg.chat.id;
-    var reply = function (text, markup) { Outbox.enqueue(chatId, text, markup || null); };
+    var reply = function (text, markup) { Bot.reply(chatId, text, markup || null); };
     switch (cmd) {
       case 'search': case 'add': return Commands.search_(arg, reply, cmd);
       case 'remove': return Commands.remove_(arg, reply);
@@ -26,11 +26,15 @@ var Commands = {
 
   money: function (v) { return v === null || v === undefined || v === '' ? 'n/a' : '$' + Number(v).toFixed(2); },
 
-  // Telegram turns "/167" after "*" into a tappable bot command; inside <code> it stays text.
+  DIVIDER: '------------------------------',
+
+  // Card number in a code box: easy to copy, and "/167" never becomes a command link.
   numberHtml: function (disp) {
-    var esc = Telegram_escapeHtml(disp || '');
-    return esc.indexOf('*/') === -1 ? esc : esc.replace(/(\S*\*\/\S*)/, '<code>$1</code>');
+    return disp ? '<code>' + Telegram_escapeHtml(disp) + '</code>' : '';
   },
+
+  // 🟢 rise, 🔴 fall (Telegram cannot color text).
+  moveMark: function (change) { return change > 0 ? '🟢' : change < 0 ? '🔴' : '⚪'; },
 
   cardLine: function (c) {
     return '<b>' + Telegram_escapeHtml(c.name) + '</b> · ' + Commands.numberHtml(c.disp || c.set || '') +
@@ -56,6 +60,7 @@ var Commands = {
     var keyboard = [];
     res.results.forEach(function (r, i) {
       var c = r.card;
+      if (i) lines.push(Commands.DIVIDER);
       lines.push((i + 1) + '. ' + Commands.cardLine(c));
       lines.push('    ' + Commands.priceLine(c));
       var row = c.fin.map(function (f) {
@@ -83,6 +88,7 @@ var Commands = {
     var keyboard = [];
     rows.forEach(function (w, i) {
       var c = index && index.byId[w.productId];
+      if (i) lines.push(Commands.DIVIDER);
       lines.push((i + 1) + '. ' + (c ? Commands.cardLine(c) : 'Product ' + w.productId) + ' · ' + w.finish);
       keyboard.push([{ text: (i + 1) + ' − ' + w.finish, callback_data: 'r:' + w.productId + ':' + FINISH_CODE[w.finish] }]);
     });
@@ -94,8 +100,9 @@ var Commands = {
     if (!rows.length) return reply('The watchlist is empty. Use /add to watch a card.');
     var index = BotData.index();
     var lines = ['<b>Watchlist</b> (' + rows.length + ')'];
-    rows.forEach(function (w) {
+    rows.forEach(function (w, i) {
       var c = index && index.byId[w.productId];
+      if (i) lines.push(Commands.DIVIDER);
       var head = (c ? Commands.cardLine(c) : 'Product ' + w.productId) + ' · ' + w.finish;
       var now = c && c.px ? c.px[w.finish] : undefined;
       var tail;
@@ -103,7 +110,8 @@ var Commands = {
         tail = 'not in current data';
       } else {
         var change = w.baselinePrice ? ((now - w.baselinePrice) / w.baselinePrice) * 100 : null;
-        tail = Commands.money(now) + (change === null ? '' : ' (' + Commands.pct(change) + ' since added at ' + Commands.money(w.baselinePrice) + ')');
+        tail = (change === null ? '' : Commands.moveMark(change) + ' ') + Commands.money(now) +
+          (change === null ? '' : ' (' + Commands.pct(change) + ' since added at ' + Commands.money(w.baselinePrice) + ')');
       }
       lines.push(head);
       lines.push('    ' + tail);
@@ -124,7 +132,8 @@ var Commands = {
     var res = Search_run(index, arg, 3);
     var lines = Commands.hintLines_(res.parsed);
     if (!res.results.length) return reply(lines.concat(['No cards found for <b>' + Telegram_escapeHtml(arg) + '</b>.']).join('\n'));
-    res.results.forEach(function (r) {
+    res.results.forEach(function (r, i) {
+      if (i) lines.push(Commands.DIVIDER);
       lines.push(Commands.cardLine(r.card));
       lines.push('    ' + Commands.priceLine(r.card));
     });

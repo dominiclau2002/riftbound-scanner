@@ -40,8 +40,9 @@ var Alerts = {
       return '<b>' + esc(p.name) + '</b> · ' + Commands.numberHtml((p.number && p.number.display) || p.setCode || '') + ' · ' + finish;
     };
     var lines = ['<b>Riftbound price alerts</b> · ' + dateText];
-    result.moves.forEach(function (m) {
-      lines.push((m.change > 0 ? '▲ ' : '▼ ') + label(m.p, m.w.finish));
+    result.moves.forEach(function (m, i) {
+      if (i) lines.push(Commands.DIVIDER);
+      lines.push(Commands.moveMark(m.change) + (m.change > 0 ? ' ▲ ' : ' ▼ ') + label(m.p, m.w.finish));
       lines.push('   ' + Commands.money(m.from) + ' → ' + Commands.money(m.to) + ' (' + Commands.pct(m.change) + ')');
     });
     if (result.back.length) {

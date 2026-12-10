@@ -225,13 +225,24 @@ function doPost(e) {
     return Ingest.json({ ok: false, error: 'invalid', problems: ['request body is not a JSON object'] });
   }
 
-  var expected = Config.get('INGEST_SECRET');
+  // The relay's secret only reaches the telegram action; the ingest secret never does.
+  var expected = Config.get(req.action === 'telegram' ? 'RELAY_SECRET' : 'INGEST_SECRET');
   if (!expected || typeof req.secret !== 'string' || !Ingest.secretEquals(req.secret, expected)) {
     Log.warn('ingest', 'unauthorized request (action ' + String(req.action).slice(0, 20) + ')');
     return Ingest.json({ ok: false, error: 'unauthorized' });
   }
 
   if (req.action === 'status') return Ingest.json(Ingest.status());
+  if (req.action === 'telegram') {
+    try {
+      var handled = withLock('telegram', function () { return Tick.handleUpdate(req.update); }, 25000);
+      if (handled && handled.ok === false && handled.reason === 'busy') return Ingest.json({ ok: false, error: 'busy' });
+      return Ingest.json({ ok: true, handled: handled });
+    } catch (err) {
+      Log.error('telegram', 'update failed: ' + Log.redact(err && err.message ? err.message : String(err)));
+      return Ingest.json({ ok: false, error: 'failed' });
+    }
+  }
   if (req.action !== 'ingest') {
     return Ingest.json({ ok: false, error: 'invalid', problems: ['unknown action'] });
   }

@@ -11,41 +11,77 @@ function tick() {
 
 var Tick = {
   run_: function () {
-    var chatId = Config.get('TELEGRAM_CHAT_ID');
-    var offset = Number(Config.get('TG_OFFSET') || 0);
     var handled = 0;
     var ignored = 0;
 
     Tick.registerCommands_();
+    var webhook = Tick.ensureWebhook_();
 
-    var res = tg('getUpdates', {
-      offset: offset,
-      timeout: 0,
-      limit: 20,
-      allowed_updates: ['message', 'callback_query'],
-    });
-    if (res.ok) {
-      (res.result || []).forEach(function (update) {
-        var chat = Tick.chatOf(update);
-        if (chat === null || String(chat) !== String(chatId)) {
-          ignored += 1;
-          Log.info('tick', 'ignored update ' + update.update_id + ' from another chat');
-        } else {
-          try {
-            if (typeof Commands !== 'undefined') Commands.handle(update);
-            else Tick.notReady_(update);
-            handled += 1;
-          } catch (e) {
-            Log.error('tick', 'update ' + update.update_id + ' failed: ' + (e && e.message));
-          }
-        }
-        // Saved after each update, so a crash never repeats a handled one.
-        Config.set('TG_OFFSET', update.update_id + 1);
+    // With a webhook set, Telegram refuses getUpdates; the relay delivers updates instead.
+    if (!webhook) {
+      var res = tg('getUpdates', {
+        offset: Number(Config.get('TG_OFFSET') || 0),
+        timeout: 0,
+        limit: 20,
+        allowed_updates: ['message', 'callback_query'],
       });
+      if (res.ok) {
+        (res.result || []).forEach(function (update) {
+          var r = Tick.handleUpdate(update);
+          if (r === 'handled') handled += 1;
+          else if (r === 'ignored') ignored += 1;
+        });
+      }
     }
 
     var flush = Outbox.flush(20000);
-    return { handled: handled, ignored: ignored, sent: flush.sent, stoppedFor: flush.stoppedFor };
+    return { webhook: webhook, handled: handled, ignored: ignored, sent: flush.sent, stoppedFor: flush.stoppedFor };
+  },
+
+  // One update, from getUpdates or the relay. Returns 'handled', 'ignored', 'duplicate' or 'failed'.
+  // Call inside the script lock.
+  handleUpdate: function (update) {
+    if (!update || typeof update.update_id !== 'number') return 'ignored';
+    if (update.update_id < Number(Config.get('TG_OFFSET') || 0)) return 'duplicate';
+    var result;
+    var chat = Tick.chatOf(update);
+    if (chat === null || String(chat) !== String(Config.get('TELEGRAM_CHAT_ID'))) {
+      Log.info('tick', 'ignored update ' + update.update_id + ' from another chat');
+      result = 'ignored';
+    } else {
+      try {
+        Commands.handle(update);
+        result = 'handled';
+      } catch (e) {
+        Log.error('tick', 'update ' + update.update_id + ' failed: ' + (e && e.message));
+        result = 'failed';
+      }
+    }
+    // Saved after each update, so a crash or a Telegram retry never repeats a handled one.
+    Config.set('TG_OFFSET', update.update_id + 1);
+    return result;
+  },
+
+  // Registers the relay as Telegram webhook once per URL. Returns true while the webhook is active.
+  ensureWebhook_: function () {
+    var url = Config.get('TELEGRAM_WEBHOOK_URL');
+    var secret = Config.get('RELAY_SECRET');
+    var registered = Config.get('WEBHOOK_REGISTERED');
+    if (url && secret) {
+      if (registered === url) return true;
+      var res = tg('setWebhook', { url: url, secret_token: secret, allowed_updates: ['message', 'callback_query'] });
+      if (!res.ok) return false;
+      Config.set('WEBHOOK_REGISTERED', url);
+      Log.info('tick', 'Telegram webhook set to the relay; polling stopped');
+      return true;
+    }
+    if (registered) {
+      if (tg('deleteWebhook', {}).ok) {
+        PropertiesService.getScriptProperties().deleteProperty('WEBHOOK_REGISTERED');
+        Log.info('tick', 'Telegram webhook removed; back to polling');
+      }
+    }
+    return false;
   },
 
   // Telegram's "/" menu. Registered once per COMMANDS_VERSION; resetAll() clears the property,
@@ -81,8 +117,4 @@ var Tick = {
     return null;
   },
 
-  notReady_: function (update) {
-    var text = update.message && update.message.text;
-    if (text && text.charAt(0) === '/') Outbox.enqueue(update.message.chat.id, 'Not ready yet');
-  },
 };

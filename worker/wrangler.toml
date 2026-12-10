@@ -1,0 +1,5 @@
+name = "riftbound-relay"
+main = "relay.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+# Secrets, set with `npx wrangler secret put <NAME>` (never written here): WEBAPP_URL, RELAY_SECRET
