@@ -7,7 +7,7 @@ import {
 } from './harness.js';
 import { buildSnapshot, validateSnapshot } from '../../sync/snapshot.js';
 
-const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs'];
+const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs', 'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs', 'Images.gs'];
 const SECRET = 'f'.repeat(64);
 const SECRETS = { INGEST_SECRET: SECRET, TELEGRAM_BOT_TOKEN: '1:tok', TELEGRAM_CHAT_ID: '-100' };
 const fixture = JSON.parse(readFileSync(new URL('../../sync/test/fixtures/riven-seraphine.json', import.meta.url), 'utf8'));
@@ -257,7 +257,7 @@ test('install builds the chart tab: picker, key, query and line chart', () => {
   assert.match(chart.formulas.B2, /MATCH\(B1, 'latest'!B2:B, 0\)/);
   assert.match(chart.formulas.A4, /QUERY\('history'!A2:C, "select A, C where B = '"&\$B\$2&"' order by A"/);
   assert.deepEqual({ ...chart.validations.B1 }, { range: 'Z1:Z', show: true, allowInvalid: false });
-  assert.deepEqual(chart.hidden, [26]);
+  assert.deepEqual(chart.hidden, [26, 27]);
   assert.equal(chart.charts.length, 1);
   assert.equal(chart.charts[0].type, 'LINE');
   assert.deepEqual(chart.charts[0].ranges, ['A3:B']);

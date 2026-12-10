@@ -1,4 +1,4 @@
-# 13 Card images (draft, not started)
+# 13 Card images
 
 ## Goal
 
@@ -17,7 +17,8 @@ Docs: https://ninetailedfox.gg/api-docs. Terms: https://ninetailedfox.gg/bot/ter
 | Endpoint | `GET https://api.ninetailedfox.gg/card/{name}`, no key, JSON |
 | Lookup | Exact full name without the comma: `Ahri Alluring` works, `Ahri` and `ahri-alluring-ogn-066` give 404. `K'Sante Courageous` and `KSante Courageous` both work |
 | Result | Every printing of that name: `set`, `number`, `rarity`, `slug`, `url`, `image_path`, text fields. No TCGplayer ID, no price, no finish |
-| Variants | Alternate art `030a`, Special `SP4`, overnumbered `168`. **Signature `*` is dropped**: RAD 178* comes back as `178`, so `173` (overnumbered) and `173*` (signature) cannot be told apart. `Riven The Exile` gave 404 |
+| Variants | Alternate art `030a`, Special `SP4`, overnumbered `168`. Signature keeps `*` for some sets (OGN `301*`) and is missing for others (RAD lists `173` only), so a signature card matches only a row with `*` |
+| Legends | Listed under the archetype alone: `The Exile`, `Loose Cannon`, `Blade Dancer` (`Riven The Exile` is 404) |
 | Image URL | **Docs are wrong**: `https://images.ninetailedfox.gg/{image_path}` is 404; the working URL is `https://images.ninetailedfox.gg/images/{image_path}` (as on the site's own card pages) |
 | Image | WebP, 1030×1438, about 90 KB, `cache-control: max-age=14400`, Cloudflare |
 | Limits | No rate limit or caching rule published. Terms: lawful card-lookup use only, no bypassing rate limits, no abuse of the API or its infrastructure; may change or stop without notice |
@@ -31,8 +32,8 @@ Numbers: 1,812 cards, 1,120 distinct names (115 runes and tokens, 65 signature c
 
 ### Mapping (lazy, cached, polite)
 
-- `Images.gs` (pure parts tested in Node): `Images_lookupName(card)` = `baseName` without commas; `Images_pick(card, rows)` matches `set` + number + suffix (`030a`, `SP4`; `*` stripped). If a signature card's number also matches a non-signature row, return no image rather than a wrong one.
-- A card's image is looked up the first time the bot needs it, never in bulk: at most one API request per name, at least 1 s apart, a 5 s timeout. The result (image URL or "none") is stored in a Drive file `riftbound-images.json` keyed by `productId`, plus `CacheService`. "None" is retried after 7 days.
+- `Images.gs` (pure parts tested in Node): `Images_lookupNames(card)` = archetype then full name for Legends, full name then archetype otherwise (normalized, lowercase works); `Images_pick(card, rows)` needs an exact match on set, prefix, number and suffix including `*`, else no image.
+- A card's image is looked up the first time the bot needs it, never in bulk: at most one API request per name, at least 1 s apart. (`UrlFetchApp` has no timeout setting; an unreachable API returns at once and nothing is recorded.) The result (image URL or "none") is stored in a Drive file `riftbound-images.json` keyed by `productId`, plus `CacheService`. "None" is retried after 7 days.
 - Apps Script makes these requests (the TCGCSV rule does not apply to this site). User-Agent cannot be set from Apps Script; requests are rare and cached.
 
 ### Bot
@@ -50,7 +51,11 @@ Numbers: 1,812 cards, 1,120 distinct names (115 runes and tokens, 65 signature c
 
 Bulk download or re-hosting of images. Images for sealed products.
 
-## Open questions to settle first
+## Open questions
+
+Settled while building: 4 (signature `*` kept for some sets; exact match only), 5 (Legends use the archetype). Still open: 1, 2, 3.
+
+### List
 
 1. Ask the site owner (https://ninetailedfox.gg/contact) whether a small private group bot may use the API and images, and at what rate.
 2. Telegram `sendPhoto` with a WebP URL: confirm it renders as a photo (else send as document, or convert).

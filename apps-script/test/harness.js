@@ -97,6 +97,7 @@ export function fakeSpreadsheet(tabNames = ['Sheet1']) {
           setDataValidation: (rule) => { sheet.validations[a1] = rule; return range; },
           setNumberFormat: () => range,
           setFontWeight: () => range,
+          merge: () => range,
           createFilter: () => { sheet.filter = { r, c, nr, nc, remove: () => { sheet.filter = null; } }; return sheet.filter; },
         };
         return range;
@@ -165,7 +166,7 @@ export function fakeDrive(files = []) {
     failCreate: false,
     Files: {
       get: (id) => { const f = find(id); return { id: f.id, name: f.name, trashed: f.trashed, description: f.description ?? null }; },
-      update: (resource, id) => { Object.assign(find(id), resource); return { id }; },
+      update: (resource, id, blob) => { Object.assign(find(id), resource); if (blob) find(id).content = blob.getDataAsString(); return { id }; },
       create: (resource, blob) => {
         if (Drive.failCreate) throw new Error('Drive create failed');
         const f = { id: `new${next++}`, trashed: false, ...resource, content: blob ? blob.getDataAsString() : null };
@@ -240,7 +241,7 @@ export function fakeCache() {
 }
 
 // Telegram + Drive download over one fake UrlFetchApp. telegram(method, payload) -> { code, body }.
-export function fakeHttp({ telegram, drive }) {
+export function fakeHttp({ telegram, drive, cardApi }) {
   const calls = [];
   const UrlFetchApp = {
     calls,
@@ -254,6 +255,12 @@ export function fakeHttp({ telegram, drive }) {
         const r = telegram(tgm[1], opts.payload ? JSON.parse(opts.payload) : {});
         code = r.code ?? 200;
         body = JSON.stringify(r.body);
+      } else if (/^https:\/\/api\.ninetailedfox\.gg\/card\//.test(url) && cardApi) {
+        const name = decodeURIComponent(url.slice('https://api.ninetailedfox.gg/card/'.length));
+        const r = cardApi(name);
+        if (r === 'down') throw new Error('Address unavailable');
+        code = r ? 200 : 404;
+        body = JSON.stringify(r ? { data: r } : { ok: false, status: 404, error: 'Not Found' });
       } else if (dm) {
         const f = drive.files.find((x) => x.id === decodeURIComponent(dm[1]));
         if (f) body = f.content; else code = 404;

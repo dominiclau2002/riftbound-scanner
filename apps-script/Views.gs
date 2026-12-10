@@ -196,4 +196,12 @@ function buildChartTab() {
     .setOption('legend', { position: 'none' })
     .build();
   sh.insertChart(chart);
+
+  // Card image (spec 13): productId -> URL table in hidden AA:AB, filled at ingest for mapped cards.
+  sh.getRange('K2').setValue('Card image').setFontWeight('bold');
+  sh.getRange('K3:K22').merge();
+  sh.getRange('K3').setFormula(
+    '=IFERROR(IMAGE(VLOOKUP(VALUE(LEFT($B$2, FIND("|", $B$2) - 1)), $AA:$AB, 2, FALSE)), "")');
+  sh.setColumnWidth(11, 240);
+  sh.hideColumns(27, 2);
 }

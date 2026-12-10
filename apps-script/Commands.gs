@@ -17,7 +17,7 @@ var Commands = {
       case 'search': case 'add': return Commands.search_(arg, reply, cmd);
       case 'remove': return Commands.remove_(arg, reply);
       case 'list': return Commands.list_(reply);
-      case 'price': return Commands.price_(arg, reply);
+      case 'price': return Commands.price_(arg, reply, chatId);
       case 'alert': return Commands.alert_(arg, reply);
       case 'help': case 'start': return reply(Commands.helpText());
       default: return reply('Unknown command /' + Telegram_escapeHtml(cmd) + '. Send /help for the list.');
@@ -71,11 +71,12 @@ var Commands = {
         var on = watched[Watchlist.key(c.id, f)];
         return { text: (i + 1) + ' ' + (on ? '✓ ' : '+ ') + f, callback_data: 'a:' + c.id + ':' + FINISH_CODE[f] };
       });
-      if (row.length) keyboard.push(row);
+      row.push({ text: (i + 1) + ' 🖼', callback_data: 'i:' + c.id });
+      keyboard.push(row);
     });
     lines.push(Commands.DIVIDER);
     if (res.total > res.results.length) lines.push('<i>' + (res.total - res.results.length) + ' more. Add words to narrow it down.</i>');
-    lines.push('Tap a button to watch that finish.');
+    lines.push('Tap + to watch a finish, 🖼 for the card image.');
     reply(lines.join('\n'), keyboard.length ? { inline_keyboard: keyboard } : null);
   },
 
@@ -131,13 +132,20 @@ var Commands = {
     return v > 0 ? '+' + s : v < 0 ? '−' + s : s;
   },
 
-  price_: function (arg, reply) {
+  price_: function (arg, reply, chatId) {
     if (!arg) return reply('Usage: /price irelia blade dancer');
     var index = BotData.index();
     if (!index) return reply(NO_DATA);
     var res = Search_run(index, arg, 3);
     var lines = Commands.header('Prices</b> · <b>' + Telegram_escapeHtml(arg)).concat(Commands.hintLines_(res.parsed));
     if (!res.results.length) return reply(lines.concat(['No cards found.']).join('\n'));
+    // Top match as a photo (spec 13); the text reply follows either way.
+    try {
+      var top = res.results[0].card;
+      Images.sendPhoto(chatId, top, index, Commands.cardLine(top) + '\n' + Commands.priceLine(top));
+    } catch (e) {
+      Log.warn('images', 'price photo failed: ' + (e && e.message));
+    }
     res.results.forEach(function (r, i) {
       if (i) lines.push(Commands.DIVIDER);
       lines.push(Commands.cardLine(r.card));
@@ -184,6 +192,8 @@ var Commands = {
       tg('answerCallbackQuery', { callback_query_id: cq.id, text: text });
     };
     try {
+      var img = /^i:(\d{1,12})$/.exec(cq.data || '');
+      if (img) return Commands.imageButton_(cq, Number(img[1]), answer);
       var m = /^([ar]):(\d{1,12}):([NF])$/.exec(cq.data || '');
       if (!m) return answer('Unknown button');
       var action = m[1];
@@ -206,6 +216,19 @@ var Commands = {
       answer('Something went wrong');
       throw e;
     }
+  },
+
+  imageButton_: function (cq, pid, answer) {
+    var index = BotData.index();
+    var card = index && index.byId[pid];
+    if (!card) return answer('Not in the current data');
+    var sent = false;
+    try {
+      sent = Images.sendPhoto(cq.message.chat.id, card, index, Commands.cardLine(card) + '\n' + Commands.priceLine(card));
+    } catch (e) {
+      Log.warn('images', 'image button failed: ' + (e && e.message));
+    }
+    answer(sent ? 'Image sent' : 'No image for this card');
   },
 
   updateButtons_: function (cq, action) {

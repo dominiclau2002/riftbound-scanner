@@ -8,7 +8,7 @@ import {
 import { buildSnapshot } from '../../sync/snapshot.js';
 
 const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs',
-  'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs'];
+  'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs', 'Images.gs'];
 const SECRET = 'f'.repeat(64);
 const TOKEN = '123:ABCtoken';
 const CHAT = '-1001';
@@ -27,7 +27,7 @@ function snapshot(stamp, edit) {
 }
 const price = (snap, id, finish, v) => { snap.products.find((p) => p.productId === id).finishes[finish].market = v; };
 
-function env({ telegram } = {}) {
+function env({ telegram, cardApi } = {}) {
   const p = fakeProperties({ INGEST_SECRET: SECRET, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: CHAT });
   const s = fakeSpreadsheet(['Sheet1']);
   const d = fakeDrive([]);
@@ -41,7 +41,7 @@ function env({ telegram } = {}) {
     if (method === 'sendMessage') { sent.push(payload); return { body: { ok: true, result: { message_id: sent.length } } }; }
     return { body: { ok: true, result: true } };
   });
-  const http = fakeHttp({ telegram: tgFn, drive: d.Drive });
+  const http = fakeHttp({ telegram: tgFn, drive: d.Drive, cardApi });
   const ctx = loadGs(FILES, { ...p, ...s, ...fakeScriptApp(), ...d, ...fakeLock(), ...fakeCache(), ...http });
   ctx.install();
   tgCalls.length = 0;
@@ -173,14 +173,14 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   assert.match(search.text, /\n-{30}\n<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
   assert.match(search.text, /Normal \$3\.10 · Foil \$10\.00/);
   const buttons = search.reply_markup.inline_keyboard[0];
-  assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F']]);
+  assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F'], ['1 🖼', 'i:700001']]);
   for (const row of search.reply_markup.inline_keyboard) for (const b of row) assert.ok(Buffer.byteLength(b.callback_data) <= 64);
 
   e.handle(e.press('a:700001:F', search.reply_markup));
   const answers = () => e.tgCalls.filter((c) => c.method === 'answerCallbackQuery').map((c) => c.payload.text);
   assert.deepEqual(answers(), ['Added']);
   const edit = e.tgCalls.find((c) => c.method === 'editMessageReplyMarkup');
-  assert.deepEqual(edit.payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['1 + Normal', '1 ✓ Foil']);
+  assert.deepEqual(edit.payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['1 + Normal', '1 ✓ Foil', '1 🖼']);
   assert.equal(e.rows('watchlist').length, 1);
   assert.deepEqual(e.rows('watchlist')[0].slice(0, 2).concat(e.rows('watchlist')[0].slice(4)), [700001, 'Foil', 10, 10, 'active']);
   assert.match(e.rows('watchlist')[0][2], /Dom \(7\)/);
@@ -360,4 +360,87 @@ test('immediate reply falls back to the outbox on 429 and keeps the wait', () =>
   assert.equal(q.length, 1);
   assert.equal(q[0][7], 'queued');
   assert.ok(new Date(q[0][5]).getTime() > Date.now() + 25000);
+});
+
+// --- spec 13: images
+
+const API = {
+  'blade dancer': [{ set: 'RAD', number: '195', image_path: 'rad/blade-dancer-195.webp' }],
+  'riven the exile': null,
+  'the exile': [{ set: 'RAD', number: '149', image_path: 'rad/the-exile-rad-149.webp' }, { set: 'RAD', number: '173', image_path: 'rad/the-exile-rad-173.webp' }],
+  'starry eyed songstress': [{ set: 'RAD', number: '151', image_path: 'rad/s-151.webp' }, { set: 'RAD', number: '174*', image_path: 'rad/s-174*.webp' }],
+};
+
+function imgEnv(api = API) {
+  const calls = [];
+  const e = env({ cardApi: (name) => { calls.push(name); return typeof api === 'function' ? api(name) : (api[name] ?? null); } });
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  e.state.replies.sendPhoto = [];
+  return { ...e, apiCalls: calls };
+}
+
+test('Images pure helpers: names, exact match, URL', () => {
+  const e = imgEnv();
+  const { Images_lookupNames, Images_pick, Images_url } = e.ctx;
+  assert.deepEqual([...Images_lookupNames({ base: 'riven the exile', arch: 'the exile', type: ['legend'] })], ['the exile', 'riven the exile']);
+  assert.deepEqual([...Images_lookupNames({ base: 'ahri alluring', arch: 'alluring', type: ['unit'] })], ['ahri alluring', 'alluring']);
+  const rows = [{ set: 'OGN', number: '030', image_path: 'a' }, { set: 'OGN', number: '030a', image_path: 'b' },
+    { set: 'RAD', number: 'SP4', image_path: 'c' }, { set: 'OGN', number: '301', image_path: 'd' }, { set: 'OGN', number: '301*', image_path: 'e' }];
+  const card = (set, num, sfx = '', pre = null) => ({ set, num, sfx, pre });
+  assert.equal(Images_pick(card('OGN', 30), rows).image_path, 'a');
+  assert.equal(Images_pick(card('OGN', 30, 'a'), rows).image_path, 'b');
+  assert.equal(Images_pick(card('RAD', 4, '', 'SP'), rows).image_path, 'c');
+  assert.equal(Images_pick(card('OGN', 301, '*'), rows).image_path, 'e');
+  assert.equal(Images_pick(card('OGN', 301), rows).image_path, 'd');
+  assert.equal(Images_pick(card('RAD', 173, '*'), [{ set: 'RAD', number: '173', image_path: 'x' }]), null, 'signature never gets the overnumbered image');
+  assert.equal(Images_pick(card('SFD', 30), rows), null, 'other set');
+  assert.equal(Images_url('ogn/loose-cannon-301*.webp'), 'https://images.ninetailedfox.gg/images/ogn/loose-cannon-301*.webp');
+  assert.equal(Images_url('a b/c.webp'), 'https://images.ninetailedfox.gg/images/a%20b/c.webp');
+});
+
+test('/price sends the top match as a photo, then the text; file_id reused, one API call per name', () => {
+  const e = imgEnv();
+  e.state.replies.sendPhoto = [{ body: { ok: true, result: { photo: [{ file_id: 'small' }, { file_id: 'BIG' }] } } }];
+  e.handle(e.msg('/price irelia blade dancer'));
+  const photos = () => e.tgCalls.filter((c) => c.method === 'sendPhoto');
+  assert.equal(photos().length, 1);
+  assert.equal(photos()[0].payload.photo, 'https://images.ninetailedfox.gg/images/rad/blade-dancer-195.webp');
+  assert.match(photos()[0].payload.caption, /<b>Irelia, Blade Dancer<\/b>/);
+  assert.match(e.sent.at(-1).text, /Prices/);
+  e.handle(e.msg('/price irelia blade dancer'));
+  assert.equal(photos()[1].payload.photo, 'BIG', 'second send uses the file_id');
+  assert.deepEqual(e.apiCalls, ['blade dancer'], 'Legend looked up by archetype, once');
+  const map = JSON.parse(e.drive.files.find((f) => f.id === e.props.IMAGES_FILE_ID).content);
+  assert.equal(map.fid['https://images.ninetailedfox.gg/images/rad/blade-dancer-195.webp'], 'BIG');
+});
+
+test('image button: sends the image or says there is none; signature gets none, not the overnumbered art', () => {
+  const e = imgEnv();
+  const answers = () => e.tgCalls.filter((c) => c.method === 'answerCallbackQuery').map((c) => c.payload.text);
+  e.handle(e.press('i:724654'));            // Riven, The Exile (Signature) 173*
+  assert.equal(answers().at(-1), 'No image for this card');
+  e.handle(e.press('i:724655'));            // Seraphine (Signature) 174* is listed with *
+  assert.equal(answers().at(-1), 'Image sent');
+  assert.match(e.tgCalls.filter((c) => c.method === 'sendPhoto').at(-1).payload.photo, /s-174\*\.webp$/);
+  e.handle(e.press('i:724654'));
+  assert.equal(e.apiCalls.filter((n) => n === 'the exile').length, 1, '"none" is remembered');
+  e.handle(e.press('i:999'));
+  assert.equal(answers().at(-1), 'Not in the current data');
+});
+
+test('API down: no photo, the text reply still goes out, nothing recorded', () => {
+  const e = imgEnv(() => 'down');
+  e.handle(e.msg('/price irelia blade dancer'));
+  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 0);
+  assert.match(e.sent.at(-1).text, /Prices/);
+  assert.equal(e.props.IMAGES_FILE_ID, undefined);
+});
+
+test('ingest writes the chart image table for mapped cards', () => {
+  const e = imgEnv();
+  e.handle(e.press('i:700001'));
+  e.ingest(snapshot('2026-12-10T20:00:00+0000'));
+  const chart = e.tab('chart');
+  assert.deepEqual(chart.rows[0].slice(26, 28), [700001, 'https://images.ninetailedfox.gg/images/rad/blade-dancer-195.webp']);
+  assert.match(chart.formulas.K3, /IMAGE\(VLOOKUP\(VALUE\(LEFT\(\$B\$2/);
 });

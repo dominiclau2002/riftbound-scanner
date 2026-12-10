@@ -199,6 +199,13 @@ var Ingest = {
       Log.error('alerts', 'alerts failed, ingest continues: ' + (e && e.message));
     }
 
+    // Chart tab image table (spec 13). Never blocks a data update.
+    try {
+      Images.writeChartTable();
+    } catch (e) {
+      Log.warn('images', 'chart image table not updated: ' + (e && e.message));
+    }
+
     // 7. Commit point.
     Config.set('LAST_STAMP', req.stamp);
 
