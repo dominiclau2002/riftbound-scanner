@@ -53,7 +53,7 @@ Bulk download or re-hosting of images. Images for sealed products.
 
 ## Open questions
 
-Settled while building: 4 (signature `*` kept for some sets; exact match only), 5 (Legends use the archetype). Still open: 1, 2, 3.
+Settled while building: 4 (signature `*` kept for some sets; exact match only), 5 (Legends use the archetype). Settled live: 2 (Telegram `sendPhoto` shows the WebP URL as a photo). Still open: 1, 3.
 
 ### List
 
