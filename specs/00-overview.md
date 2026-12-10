@@ -162,7 +162,8 @@ apps-script/
 | 10 | `10-alerts.md` | Price alerts computed at ingest |
 | 11 | `11-end-to-end-and-readme.md` | Full run, failure drills, README |
 | 12 | `12-relay-and-reply-ux.md` | Cloudflare relay for instant replies, reply formatting |
-| 13 | `13-card-images.md` | Card art in the bot and chart tab (draft) |
+| 13 | `13-card-images.md` | Card art in the bot and chart tab |
+| 14 | `14-multi-chat.md` | Chat allowlist with per-chat watchlists and alerts |
 
 ## Conventions
 

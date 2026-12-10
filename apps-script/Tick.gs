@@ -45,8 +45,11 @@ var Tick = {
     if (update.update_id < Number(Config.get('TG_OFFSET') || 0)) return 'duplicate';
     var result;
     var chat = Tick.chatOf(update);
-    if (chat === null || String(chat) !== String(Config.get('TELEGRAM_CHAT_ID'))) {
-      Log.info('tick', 'ignored update ' + update.update_id + ' from another chat');
+    if (chat === null || !Config.isAllowedChat(chat)) {
+      // Spec 14: name the chat, so its ID can be added to TELEGRAM_CHAT_IDS.
+      var c = Tick.chatInfo_(update) || {};
+      Log.info('tick', 'ignored update ' + update.update_id + ' from chat ' + chat + ' (' + (c.type || '?') +
+        (c.title || c.first_name ? ', "' + String(c.title || c.first_name).slice(0, 40) + '"' : '') + ')');
       result = 'ignored';
     } else {
       try {
@@ -107,6 +110,12 @@ var Tick = {
       Config.set('BOT_COMMANDS_VERSION', Tick.COMMANDS_VERSION);
       Log.info('tick', 'bot commands registered for the / menu');
     }
+  },
+
+  chatInfo_: function (update) {
+    if (update.message && update.message.chat) return update.message.chat;
+    if (update.callback_query && update.callback_query.message) return update.callback_query.message.chat;
+    return null;
   },
 
   chatOf: function (update) {

@@ -27,6 +27,23 @@ function Telegram_split(text, max) {
   return parts;
 }
 
+// Spec 14: a group upgraded to a supergroup gets a new ID. Replace it wherever it is stored.
+function Telegram_migrateChat_(oldId, newId) {
+  if (Config.homeChat() === oldId) Config.set('TELEGRAM_CHAT_ID', newId);
+  var list = String(Config.get('TELEGRAM_CHAT_IDS') || '');
+  if (list) {
+    Config.set('TELEGRAM_CHAT_IDS', list.split(',').map(function (x) { return x.trim() === oldId ? newId : x.trim(); }).join(','));
+  }
+  try {
+    var rows = Watchlist.read();
+    var changed = false;
+    rows.forEach(function (w) { if (w.chatId === oldId) { w.chatId = newId; changed = true; } });
+    if (changed) Watchlist.writeAll(rows);
+  } catch (e) {
+    Log.warn('telegram', 'watchlist chat ID not migrated: ' + (e && e.message));
+  }
+}
+
 // Returns { ok, result, errorCode, description, retryAfter, retryable }.
 function tg(method, params) {
   var token = Config.require('TELEGRAM_BOT_TOKEN');
@@ -62,8 +79,8 @@ function tg(method, params) {
   if (out.errorCode === 429) {
     Log.warn('telegram', method + ': 429, retry after ' + out.retryAfter + ' s');
   } else if (out.errorCode === 400 && out.migrateTo && params && params.chat_id) {
-    Config.set('TELEGRAM_CHAT_ID', String(out.migrateTo));
-    Log.warn('telegram', 'group was upgraded to a supergroup; TELEGRAM_CHAT_ID updated');
+    Telegram_migrateChat_(String(params.chat_id), String(out.migrateTo));
+    Log.warn('telegram', 'group was upgraded to a supergroup; its chat ID was updated');
     var p2 = {};
     Object.keys(params).forEach(function (k) { p2[k] = params[k]; });
     p2.chat_id = out.migrateTo;
@@ -135,7 +152,7 @@ var Outbox = {
       lastSend = now();
 
       if (res.ok) {
-        Bot.noteSend();
+        Bot.noteSend(row[C.chatId]);
         row[C.status] = 'sent';
         row[C.lastError] = '';
         out.sent += 1;
@@ -194,36 +211,38 @@ var Bot = {
   LIMIT_PER_MIN: 20,
   KEY: 'sends',
 
-  recent_: function (nowMs) {
+  // Sends per chat in the last minute (spec 14), kept in CacheService.
+  recent_: function (chatId, nowMs) {
     var list = [];
-    try { list = JSON.parse(CacheService.getScriptCache().get(Bot.KEY) || '[]'); } catch (e) { list = []; }
+    try { list = JSON.parse(CacheService.getScriptCache().get(Bot.KEY + ':' + chatId) || '[]'); } catch (e) { list = []; }
     return list.filter(function (t) { return t > nowMs - 60000; });
   },
 
-  noteSend: function () {
+  noteSend: function (chatId) {
     try {
       var now = Date.now();
-      var list = Bot.recent_(now);
+      var list = Bot.recent_(chatId, now);
       list.push(now);
-      CacheService.getScriptCache().put(Bot.KEY, JSON.stringify(list), 120);
+      CacheService.getScriptCache().put(Bot.KEY + ':' + chatId, JSON.stringify(list), 120);
     } catch (e) {
       // the counter is informational only
     }
   },
 
-  footer: function (extra) {
-    var n = Bot.recent_(Date.now()).length + (extra || 0);
+  footer: function (chatId, extra) {
+    if (Number(chatId) > 0) return '<i>Chat limit about 1 message/sec</i>';
+    var n = Bot.recent_(chatId, Date.now()).length + (extra || 0);
     return '<i>Group limit ' + Bot.LIMIT_PER_MIN + ' messages/min · ' + n + ' sent in the last minute</i>';
   },
 
   reply: function (chatId, text, replyMarkup) {
     // The footer counts this reply too (one message unless it is very long).
-    var parts = Telegram_split(text + '\n' + Commands.DIVIDER + '\n' + Bot.footer(1));
+    var parts = Telegram_split(text + '\n' + Commands.DIVIDER + '\n' + Bot.footer(chatId, 1));
     for (var i = 0; i < parts.length; i++) {
       var params = { chat_id: chatId, text: parts[i], parse_mode: 'HTML', disable_web_page_preview: true };
       if (i === parts.length - 1 && replyMarkup) params.reply_markup = replyMarkup;
       var res = tg('sendMessage', params);
-      if (res.ok) { Bot.noteSend(); continue; }
+      if (res.ok) { Bot.noteSend(chatId); continue; }
       if (res.retryAfter || res.retryable) {
         Outbox.enqueueParts(chatId, parts.slice(i), replyMarkup);
         var q = Outbox.sheet_();

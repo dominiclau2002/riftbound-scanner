@@ -39,21 +39,24 @@ function Images_url(imagePath) {
 }
 
 var Images = {
+  MAP_VERSION: 2,
   memo_: null,
 
   // { byId: { productId: { u: url|null, t: ms } }, fid: { url: telegram file_id } }
   load_: function () {
     if (Images.memo_) return Images.memo_;
-    var map = { v: 1, byId: {}, fid: {} };
+    var map = { v: Images.MAP_VERSION, byId: {}, fid: {} };
     var id = Config.get('IMAGES_FILE_ID');
     if (id) {
       var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media', {
         headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true,
       });
       if (res.getResponseCode() === 200) {
-        try { map = JSON.parse(res.getContentText()); } catch (e) { map = { v: 1, byId: {}, fid: {} }; }
+        try { map = JSON.parse(res.getContentText()); } catch (e) { map = { v: Images.MAP_VERSION, byId: {}, fid: {} }; }
       }
     }
+    // v1 recorded "no image" for any non-200 answer; drop those entries.
+    if (map.v !== Images.MAP_VERSION) { map = { v: Images.MAP_VERSION, byId: {}, fid: map.fid || {} }; }
     map.byId = map.byId || {};
     map.fid = map.fid || {};
     Images.memo_ = map;
@@ -91,8 +94,17 @@ var Images = {
       Log.warn('images', 'API request failed: ' + (e && e.message));
       return null;
     }
-    if (res.getResponseCode() !== 200) return [];
-    try { return JSON.parse(res.getContentText()).data || []; } catch (e) { return []; }
+    var code = res.getResponseCode();
+    if (code === 404) return []; // the API's answer for "no card by this name"
+    if (code !== 200) {
+      // Anything else (403 from bot protection, 5xx...) is not "no image": log it and record nothing.
+      Log.warn('images', 'API answered HTTP ' + code + ' for "' + name + '": ' + res.getContentText().slice(0, 120).replace(/\s+/g, ' '));
+      return null;
+    }
+    try { return JSON.parse(res.getContentText()).data || []; } catch (e) {
+      Log.warn('images', 'API answered non-JSON for "' + name + '"');
+      return null;
+    }
   },
 
   // Image URL for an index card, or null. Looks the name up at most once (per 7 days if none).
@@ -134,7 +146,7 @@ var Images = {
       Log.warn('images', 'sendPhoto failed for ' + card.id + ': ' + res.errorCode + ' ' + res.description);
       return false;
     }
-    Bot.noteSend();
+    Bot.noteSend(chatId);
     var sizes = (res.result && res.result.photo) || [];
     if (sizes.length) {
       var fid = sizes[sizes.length - 1].file_id;

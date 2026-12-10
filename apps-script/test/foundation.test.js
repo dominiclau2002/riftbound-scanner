@@ -31,7 +31,7 @@ test('install: six tabs with headers, one trigger, properties, secrets untouched
   assert.deepEqual(h.latest, ['key', 'label', 'set', 'number', 'name', 'rarity', 'type', 'variant', 'finish',
     'market', 'low', 'mid', 'highest listing', 'productId', 'url', 'stamp']);
   assert.deepEqual(h.history, ['date', 'key', 'market']);
-  assert.deepEqual(h.watchlist, ['productId', 'finish', 'addedBy', 'addedAt', 'baselinePrice', 'lastAlertPrice', 'status']);
+  assert.deepEqual(h.watchlist, ['productId', 'finish', 'addedBy', 'addedAt', 'baselinePrice', 'lastAlertPrice', 'status', 'chatId']);
   assert.deepEqual(h.outbox, ['id', 'createdAt', 'chatId', 'text', 'replyMarkup', 'notBefore', 'attempts', 'status', 'lastError']);
   assert.deepEqual(h.log, ['time', 'stage', 'level', 'message']);
   assert.equal(e.ss.getSheetByName('latest').frozen, 1);

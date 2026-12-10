@@ -60,20 +60,28 @@ var Alerts = {
     return lines.join('\n');
   },
 
-  // Returns the number of outbox rows queued.
+  // Returns the number of outbox rows queued. One message per chat, each with that chat's threshold.
   run: function (snap, opts) {
     if (opts && opts.forceError) throw new Error('forced alerts failure');
     var rows = Watchlist.read();
     if (!rows.length) return 0;
-    var pct = Number(Config.get('ALERT_PCT') || Config.DEFAULT_ALERT_PCT);
-    var result = Alerts.compute(rows, snap, pct);
-    Watchlist.writeAll(result.rows);
     var names = (opts && opts.oldNames) || {};
     var iso = String(snap.stamp).replace(/([+-]\d\d)(\d\d)$/, '$1:$2');
     var dateText = Utilities.formatDate(new Date(iso), Config.TIME_ZONE, 'd MMM yyyy');
-    var text = Alerts.format(result, dateText, pct, names);
-    if (!text) return 0;
-    var chatId = Config.get('TELEGRAM_CHAT_ID');
-    return chatId ? Outbox.enqueue(chatId, text, null) : 0;
+    var chats = [];
+    rows.forEach(function (w) { if (chats.indexOf(w.chatId) === -1) chats.push(w.chatId); });
+    var updated = [];
+    var queued = 0;
+    chats.forEach(function (chat) {
+      var mine = rows.filter(function (w) { return w.chatId === chat; });
+      var pct = Config.alertPct(chat);
+      var result = Alerts.compute(mine, snap, pct);
+      updated = updated.concat(result.rows);
+      var text = Alerts.format(result, dateText, pct, names);
+      // Only chats still on the allowlist get messages; their rows are kept either way.
+      if (text && Config.isAllowedChat(chat)) queued += Outbox.enqueue(chat, text, null);
+    });
+    Watchlist.writeAll(updated);
+    return queued;
   },
 };

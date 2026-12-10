@@ -14,11 +14,11 @@ var Commands = {
     var chatId = msg.chat.id;
     var reply = function (text, markup) { Bot.reply(chatId, text, markup || null); };
     switch (cmd) {
-      case 'search': case 'add': return Commands.search_(arg, reply, cmd);
-      case 'remove': return Commands.remove_(arg, reply);
-      case 'list': return Commands.list_(reply);
+      case 'search': case 'add': return Commands.search_(arg, reply, cmd, chatId);
+      case 'remove': return Commands.remove_(arg, reply, chatId);
+      case 'list': return Commands.list_(reply, chatId);
       case 'price': return Commands.price_(arg, reply, chatId);
-      case 'alert': return Commands.alert_(arg, reply);
+      case 'alert': return Commands.alert_(arg, reply, chatId);
       case 'help': case 'start': return reply(Commands.helpText());
       default: return reply('Unknown command /' + Telegram_escapeHtml(cmd) + '. Send /help for the list.');
     }
@@ -52,7 +52,7 @@ var Commands = {
     return (parsed.errors || []).map(function (e) { return '<i>' + Telegram_escapeHtml(e) + '</i>'; });
   },
 
-  search_: function (arg, reply, cmd) {
+  search_: function (arg, reply, cmd, chatId) {
     if (!arg) return reply('Usage: /' + cmd + ' riven exile sig  or  /' + cmd + ' RAD 173*');
     var index = BotData.index();
     if (!index) return reply(NO_DATA);
@@ -60,7 +60,7 @@ var Commands = {
     var lines = Commands.header((cmd === 'add' ? 'Add' : 'Search') + '</b> · <b>' + Telegram_escapeHtml(arg))
       .concat(Commands.hintLines_(res.parsed));
     if (!res.results.length) return reply(lines.concat(['No cards found.']).join('\n'));
-    var watched = Watchlist.keys();
+    var watched = Watchlist.keys(chatId);
     var keyboard = [];
     res.results.forEach(function (r, i) {
       var c = r.card;
@@ -80,8 +80,8 @@ var Commands = {
     reply(lines.join('\n'), keyboard.length ? { inline_keyboard: keyboard } : null);
   },
 
-  remove_: function (arg, reply) {
-    var rows = Watchlist.read();
+  remove_: function (arg, reply, chatId) {
+    var rows = Watchlist.forChat(chatId);
     if (!rows.length) return reply('The watchlist is empty. Use /add to watch a card.');
     var index = BotData.index();
     if (arg && index) {
@@ -101,8 +101,8 @@ var Commands = {
     reply(lines.join('\n'), { inline_keyboard: keyboard });
   },
 
-  list_: function (reply) {
-    var rows = Watchlist.read();
+  list_: function (reply, chatId) {
+    var rows = Watchlist.forChat(chatId);
     if (!rows.length) return reply('The watchlist is empty. Use /add to watch a card.');
     var index = BotData.index();
     var lines = Commands.header('Watchlist (' + rows.length + ')');
@@ -123,7 +123,7 @@ var Commands = {
       lines.push('    ' + tail);
     });
     lines.push(Commands.DIVIDER);
-    lines.push('Alert threshold ' + (Config.get('ALERT_PCT') || Config.DEFAULT_ALERT_PCT) + '%.');
+    lines.push('Alert threshold ' + Config.alertPct(chatId) + '%.');
     reply(lines.join('\n'));
   },
 
@@ -154,12 +154,12 @@ var Commands = {
     reply(lines.join('\n'));
   },
 
-  alert_: function (arg, reply) {
-    if (!arg) return reply('Alert threshold is ' + (Config.get('ALERT_PCT') || Config.DEFAULT_ALERT_PCT) + '%. Change it with /alert 10');
+  alert_: function (arg, reply, chatId) {
+    if (!arg) return reply('Alert threshold is ' + Config.alertPct(chatId) + '%. Change it with /alert 10');
     if (!/^\d+(\.\d+)?$/.test(arg) || Number(arg) < 1 || Number(arg) > 100) {
       return reply('Give a percent from 1 to 100, for example /alert 10');
     }
-    Config.set('ALERT_PCT', String(Number(arg)));
+    Config.setAlertPct(chatId, Number(arg));
     reply('Alert threshold set to ' + Number(arg) + '%.');
   },
 
@@ -205,10 +205,10 @@ var Commands = {
         var card = index && index.byId[pid];
         var user = cq.from ? [cq.from.first_name, cq.from.last_name].filter(Boolean).join(' ') +
           (cq.from.username ? ' @' + cq.from.username : '') + ' (' + cq.from.id + ')' : 'unknown';
-        var res = card ? Watchlist.add(card, finish, user) : 'missing';
+        var res = card ? Watchlist.add(card, finish, user, cq.message.chat.id) : 'missing';
         text = { added: 'Added', exists: 'Already on the list', full: 'The watchlist is full (100)', missing: 'Not in the current data' }[res];
       } else {
-        text = Watchlist.remove(pid, finish) ? 'Removed' : 'Not on the list';
+        text = Watchlist.remove(pid, finish, cq.message.chat.id) ? 'Removed' : 'Not on the list';
       }
       answer(text);
       if (text === 'Added' || text === 'Removed') Commands.updateButtons_(cq, action);

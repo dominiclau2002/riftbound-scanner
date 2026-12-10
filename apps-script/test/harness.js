@@ -259,6 +259,7 @@ export function fakeHttp({ telegram, drive, cardApi }) {
         const name = decodeURIComponent(url.slice('https://api.ninetailedfox.gg/card/'.length));
         const r = cardApi(name);
         if (r === 'down') throw new Error('Address unavailable');
+        if (r === 'http403') { code = 403; body = '<html><title>Just a moment...</title></html>'; return { getResponseCode: () => code, getContentText: () => body }; }
         code = r ? 200 : 404;
         body = JSON.stringify(r ? { data: r } : { ok: false, status: 404, error: 'Not Found' });
       } else if (dm) {

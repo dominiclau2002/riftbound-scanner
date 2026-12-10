@@ -88,7 +88,7 @@ test('tick: handles our chat, ignores and logs others, advances TG_OFFSET, sends
   assert.equal(e.sent.length, 1);
   assert.match(e.sent[0].text, /Riftbound price bot/);
   assert.equal(e.sent[0].parse_mode, 'HTML');
-  assert.ok(e.rows('log').some((row) => /ignored update \d+ from another chat/.test(row[3])));
+  assert.ok(e.rows('log').some((row) => /ignored update \d+ from chat -999 \(\?\)/.test(row[3])));
   // Next tick asks from the new offset and gets nothing.
   e.ctx.tick();
   assert.equal(e.sent.length, 1);
@@ -182,7 +182,7 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   const edit = e.tgCalls.find((c) => c.method === 'editMessageReplyMarkup');
   assert.deepEqual(edit.payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['1 + Normal', '1 ✓ Foil', '1 🖼']);
   assert.equal(e.rows('watchlist').length, 1);
-  assert.deepEqual(e.rows('watchlist')[0].slice(0, 2).concat(e.rows('watchlist')[0].slice(4)), [700001, 'Foil', 10, 10, 'active']);
+  assert.deepEqual(e.rows('watchlist')[0].slice(0, 2).concat(e.rows('watchlist')[0].slice(4)), [700001, 'Foil', 10, 10, 'active', '-1001']);
   assert.match(e.rows('watchlist')[0][2], /Dom \(7\)/);
 
   e.handle(e.press('a:700001:F'));
@@ -225,7 +225,7 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   e.handle(e.msg('/nope'));
   e.handle(e.msg('/search'));
   e.flushAll();
-  assert.equal(e.props.ALERT_PCT, '12');
+  assert.equal(e.ctx.Config.alertPct(CHAT), 12);
   const last = e.sent.slice(-6).map((m) => m.text);
   assert.match(last[0], /set to 12%/);
   assert.match(last[1], /from 1 to 100/);
@@ -245,9 +245,9 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
 test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back; duplicate stamp', () => {
   const e = env();
   e.ingest(snapshot('2026-12-08T20:00:00+0000'));
-  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test');
-  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[724654], 'Foil', 'test');
-  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Normal', 'test');
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test', CHAT);
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[724654], 'Foil', 'test', CHAT);
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Normal', 'test', CHAT);
   const alerts = () => e.rows('outbox').filter((r) => /price alerts/.test(r[3])).map((r) => r[3]);
 
   // Irelia Foil +6%, Riven Foil +4%, Irelia Normal −20%.
@@ -284,7 +284,7 @@ test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back
 test('an exception inside alerts still completes the ingest', () => {
   const e = env();
   e.ingest(snapshot('2026-12-08T20:00:00+0000'));
-  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test');
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test', CHAT);
   const r = e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => price(s, 700001, 'Foil', 20)), { _testFailAlerts: true });
   assert.equal(r.ok, true);
   assert.equal(r.alertsQueued, 0);
@@ -443,4 +443,87 @@ test('ingest writes the chart image table for mapped cards', () => {
   const chart = e.tab('chart');
   assert.deepEqual(chart.rows[0].slice(26, 28), [700001, 'https://images.ninetailedfox.gg/images/rad/blade-dancer-195.webp']);
   assert.match(chart.formulas.K3, /IMAGE\(VLOOKUP\(VALUE\(LEFT\(\$B\$2/);
+});
+
+// --- spec 14: multi-chat allowlist
+
+const DM = '555';      // a private chat
+const OTHER = '-1009'; // a second group
+
+test('allowlist: other chats ignored with their ID logged; added chats answer', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  const dm = (text) => ({ update_id: 9000 + e.sent.length + Math.floor(Math.random() * 1e6), message: { message_id: 1, chat: { id: Number(DM), type: 'private', first_name: 'Dom' }, from: { id: 7 }, text } });
+  assert.equal(e.ctx.Tick.handleUpdate(dm('/help')), 'ignored');
+  assert.ok(e.rows('log').some((r) => /ignored update \d+ from chat 555 \(private, "Dom"\)/.test(r[3])));
+  assert.equal(e.sent.length, 0);
+  e.props.TELEGRAM_CHAT_IDS = `${DM}, ${OTHER}`;
+  e.props.TG_OFFSET = '0';
+  assert.equal(e.ctx.Tick.handleUpdate(dm('/help')), 'handled');
+  assert.match(e.sent.at(-1).text, /Chat limit about 1 message\/sec<\/i>$/);
+  assert.equal(String(e.sent.at(-1).chat_id), DM);
+  assert.equal(e.ctx.Log.redact(`x ${OTHER} ${DM}`), 'x [redacted] [redacted]');
+});
+
+test('per-chat watchlists, thresholds and alerts', () => {
+  const e = env();
+  e.props.TELEGRAM_CHAT_IDS = `${DM},${OTHER}`;
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  const idx = () => e.ctx.BotData.index();
+  // A row from before spec 14 (no chatId) belongs to the home group.
+  e.ctx.Watchlist.add(idx().byId[700001], 'Foil', 'old', CHAT);
+  const sh = e.tab('watchlist');
+  sh.rows[1][7] = '';
+  e.ctx.Watchlist.add(idx().byId[724654], 'Foil', 'dm', DM);
+  e.ctx.Watchlist.add(idx().byId[700001], 'Foil', 'other', OTHER);
+  assert.deepEqual(e.ctx.Watchlist.forChat(CHAT).map((w) => w.addedBy), ['old']);
+  assert.deepEqual(e.ctx.Watchlist.forChat(DM).map((w) => w.addedBy), ['dm']);
+  assert.equal(e.ctx.Watchlist.add(idx().byId[700001], 'Foil', 'x', OTHER), 'exists');
+  assert.equal(e.ctx.Watchlist.remove(724654, 'Foil', CHAT), false, 'cannot remove another chat\'s row');
+
+  // /list in the DM shows only its own card.
+  e.handle({ update_id: 1, message: { message_id: 1, chat: { id: Number(DM), type: 'private' }, from: { id: 7 }, text: '/list' } });
+  const list = e.sent.at(-1).text;
+  assert.match(list, /Watchlist \(1\)/);
+  assert.match(list, /Riven/);
+  assert.doesNotMatch(list, /Irelia/);
+
+  // Thresholds per chat.
+  e.handle({ update_id: 2, message: { message_id: 2, chat: { id: Number(OTHER) }, from: { id: 7 }, text: '/alert 10' } });
+  assert.equal(e.ctx.Config.alertPct(OTHER), 10);
+  assert.equal(e.ctx.Config.alertPct(CHAT), 5);
+
+  // Irelia Foil +6%: home (5%) gets an alert, OTHER (10%) does not; Riven +20%: DM gets one.
+  const r = e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.6); price(s, 724654, 'Foil', 1197.01); }));
+  assert.equal(r.alertsQueued, 2);
+  const queued = e.rows('outbox').filter((x) => /price alerts/.test(x[3])).map((x) => [x[2], /Irelia/.test(x[3]), /Riven/.test(x[3])]);
+  assert.deepEqual(queued.sort(), [[CHAT, true, false], [DM, false, true]].sort());
+  assert.deepEqual(e.ctx.Watchlist.read().map((w) => w.chatId).sort(), [CHAT, DM, OTHER].sort(), 'old row now carries the home chat');
+});
+
+test('supergroup migration moves the ID in the allowlist and the watchlist', () => {
+  const e = env();
+  e.props.TELEGRAM_CHAT_IDS = `${DM},${OTHER}`;
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'other', OTHER);
+  e.ctx.Outbox.enqueue(OTHER, 'hi');
+  e.state.replies.sendMessage = [{ code: 400, body: { ok: false, error_code: 400, description: 'upgraded', parameters: { migrate_to_chat_id: -100777 } } }];
+  e.flushAll();
+  assert.equal(e.props.TELEGRAM_CHAT_IDS, `${DM},-100777`);
+  assert.equal(e.props.TELEGRAM_CHAT_ID, CHAT);
+  assert.equal(e.ctx.Watchlist.read()[0].chatId, '-100777');
+});
+
+test('image API errors other than 404 are logged and not remembered', () => {
+  let mode = 403;
+  const calls = [];
+  const e = env({ cardApi: (name) => { calls.push(name); return mode === 403 ? 'http403' : API[name] ?? null; } });
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  // fakeHttp: 'http403' -> send a 403 page
+  e.handle(e.msg('/price irelia blade dancer'));
+  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 0);
+  assert.ok(e.rows('log').some((r) => /API answered HTTP 403 for "blade dancer"/.test(r[3])));
+  mode = 200;
+  e.handle(e.msg('/price irelia blade dancer'));
+  assert.equal(e.tgCalls.filter((c) => c.method === 'sendPhoto').length, 1, 'retried, not remembered as "none"');
 });
