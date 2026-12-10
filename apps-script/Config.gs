@@ -8,7 +8,7 @@ var Config = {
   REDACT_KEYS: ['INGEST_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'RELAY_SECRET', 'TELEGRAM_CHAT_IDS'],
   SCHEMA_VERSION: 1,
   // Bump with every web app deployment, so a stale deployment is easy to spot (doGet, status).
-  CODE_VERSION: '2026-12-10.11',
+  CODE_VERSION: '2026-12-10.12',
   UNPRICED_LIMIT: 0.10,
   DEFAULT_ALERT_PCT: 5,
   TIME_ZONE: 'Asia/Singapore',

@@ -87,7 +87,7 @@ test('tick: handles our chat, ignores and logs others, advances TG_OFFSET, sends
   assert.equal(e.props.TG_OFFSET, String(e.state.updates[1].update_id + 1));
   assert.equal(e.sent.length, 1);
   assert.match(e.sent[0].text, /Riftbound price bot/);
-  assert.match(e.sent[0].text, /Made by @donininic\. Message him with any issues or suggestions for the bot\./);
+  assert.match(e.sent[0].text, /This bot was created by @donininic\. Please contact me if there are any errors or if you have any suggestions!/);
   assert.equal(e.sent[0].parse_mode, 'HTML');
   assert.ok(e.rows('log').some((row) => /ignored update \d+ from chat -999 \(\?\)/.test(row[3])));
   // Next tick asks from the new offset and gets nothing.
