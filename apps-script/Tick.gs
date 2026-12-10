@@ -16,6 +16,8 @@ var Tick = {
     var handled = 0;
     var ignored = 0;
 
+    Tick.registerCommands_();
+
     var res = tg('getUpdates', {
       offset: offset,
       timeout: 0,
@@ -44,6 +46,31 @@ var Tick = {
 
     var flush = Outbox.flush(20000);
     return { handled: handled, ignored: ignored, sent: flush.sent, stoppedFor: flush.stoppedFor };
+  },
+
+  // Telegram's "/" menu. Registered once per COMMANDS_VERSION; resetAll() clears the property,
+  // so a fresh install registers again on its first tick.
+  COMMANDS_VERSION: '1',
+  COMMANDS: [
+    { command: 'search', description: 'Find cards, tap + to watch' },
+    { command: 'add', description: 'Same as /search' },
+    { command: 'list', description: 'Watched cards and price change' },
+    { command: 'remove', description: 'Stop watching a card' },
+    { command: 'price', description: 'Prices of the top 3 matches' },
+    { command: 'alert', description: 'Show or set the alert threshold (%)' },
+    { command: 'help', description: 'Commands and filter words' },
+  ],
+
+  registerCommands_: function () {
+    if (Config.get('BOT_COMMANDS_VERSION') === Tick.COMMANDS_VERSION) return;
+    var scopes = [{ type: 'default' }, { type: 'all_group_chats' }];
+    var ok = scopes.every(function (scope) {
+      return tg('setMyCommands', { commands: Tick.COMMANDS, scope: scope }).ok;
+    });
+    if (ok) {
+      Config.set('BOT_COMMANDS_VERSION', Tick.COMMANDS_VERSION);
+      Log.info('tick', 'bot commands registered for the / menu');
+    }
   },
 
   chatOf: function (update) {

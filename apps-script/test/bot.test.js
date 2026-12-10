@@ -79,6 +79,10 @@ test('tick: handles our chat, ignores and logs others, advances TG_OFFSET, sends
   e.state.updates.push(e.msg('/help@bilgewatermarket_bot'), e.msg('/help', '-999'));
   const r = e.ctx.tick();
   assert.equal(r.handled, 1);
+  const reg = e.tgCalls.filter((c) => c.method === 'setMyCommands');
+  assert.deepEqual(reg.map((c) => c.payload.scope.type), ['default', 'all_group_chats']);
+  assert.ok(reg[0].payload.commands.some((c) => c.command === 'search'));
+  assert.equal(e.props.BOT_COMMANDS_VERSION, '1');
   assert.equal(r.ignored, 1);
   assert.equal(e.props.TG_OFFSET, String(e.state.updates[1].update_id + 1));
   assert.equal(e.sent.length, 1);
@@ -88,6 +92,7 @@ test('tick: handles our chat, ignores and logs others, advances TG_OFFSET, sends
   // Next tick asks from the new offset and gets nothing.
   e.ctx.tick();
   assert.equal(e.sent.length, 1);
+  assert.equal(e.tgCalls.filter((c) => c.method === 'setMyCommands').length, 2, 'registered only once');
 });
 
 test('outbox: 30 messages go out over several flushes, 3.1 s apart, never more than 20 a minute', () => {
