@@ -49,9 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: "20" }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "24" }
       - run: node sync/index.js
         env:
           WEBAPP_URL: ${{ secrets.WEBAPP_URL }}
@@ -59,7 +59,9 @@ jobs:
           TCGCSV_USER_AGENT: ${{ vars.TCGCSV_USER_AGENT }}
 ```
 
-Check the current major versions of `actions/checkout` and `actions/setup-node` at build time and pin to them.
+Check the current major versions of `actions/checkout` and `actions/setup-node` at build time and pin to them. Checked 2026-12-10: `checkout` v7.0.1, `setup-node` v7.2.0. Node 24 (LTS, same as local development; Node 20 is end of life and the repo needs Node 22+).
+
+`--dry-run` needs only `TCGCSV_USER_AGENT`: it never calls the web app, so it skips the `status` check and the stamp comparison.
 
 ## Out of scope
 

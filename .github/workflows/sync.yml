@@ -1,0 +1,25 @@
+name: sync
+on:
+  schedule:
+    - cron: "23 20 * * *"   # 04:23 SGT, after the TCGCSV update at about 20:00 UTC
+    - cron: "23 21 * * *"   # backup
+    - cron: "23 23 * * *"   # backup
+  workflow_dispatch:
+concurrency:
+  group: sync
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "24" }
+      - run: node sync/index.js
+        env:
+          WEBAPP_URL: ${{ secrets.WEBAPP_URL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          TCGCSV_USER_AGENT: ${{ vars.TCGCSV_USER_AGENT }}
