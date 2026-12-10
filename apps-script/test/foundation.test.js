@@ -4,7 +4,7 @@ import {
   loadGs, fakeProperties, fakeSpreadsheet, fakeScriptApp, fakeDrive, fakeUrlFetch, fakeLock,
 } from './harness.js';
 
-const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs'];
+const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs'];
 const TOKEN = '123456:AAFakeTokenForTests_xyz';
 const SECRETS = { INGEST_SECRET: 'a'.repeat(64), TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: '-1001234567890' };
 

@@ -29,6 +29,7 @@ Responses are JSON from `ContentService` with MIME type JSON:
 | wrong or missing secret | `{ ok: false, error: "unauthorized" }` |
 | bad payload or validation failure | `{ ok: false, error: "invalid", problems: [...] }` |
 | lock busy | `{ ok: false, error: "busy" }` |
+| unexpected error during ingest | `{ ok: false, error: "failed", message }` (message redacted; nothing committed, see step 7) |
 
 Apps Script web apps answer a POST with a 302 redirect to the result. The script still runs on the POST. The caller follows the redirect to read the body (stage 06).
 
@@ -44,10 +45,14 @@ Apps Script web apps answer a POST with a 302 redirect to the result. The script
    1. Create a new file `riftbound-snapshot.json` (new file ID) with the JSON.
    2. Trash the file at `PREV_SNAPSHOT_FILE_ID`, rename the current snapshot file to `riftbound-snapshot.prev.json` and store its ID as `PREV_SNAPSHOT_FILE_ID`.
    3. Store the new file ID as `SNAPSHOT_FILE_ID`.
+
+   Each snapshot file stores its stamp in the Drive `description`. If the current snapshot file already has the request's stamp, it was left by an attempt that failed after step 4: trash it instead of rotating it, so `riftbound-snapshot.prev.json` keeps the real previous snapshot. All Drive calls use the Advanced Drive service (stage 04).
 5. Rebuild the `latest` tab from the snapshot: one row per product per finish. `key` = `<productId>|<finish>`, `label` = `<name> - <number.display> - <finish>`, cards before sealed products, then by set, number and finish. Recreate the filter.
-6. Append to `history`: one row per product per finish with a non-null market price. `date` is the stamp converted to an `Asia/Singapore` date.
+6. Append to `history`: one row per product per finish with a non-null market price. `date` is the stamp converted to an `Asia/Singapore` date. Rows with that same date already at the end of the tab come from an attempt that failed before step 7: delete them first, so a retry never doubles rows. History therefore holds one row per product per finish per date (TCGCSV updates once a day).
 7. Set `LAST_STAMP` last. If any earlier step throws, `LAST_STAMP` keeps its old value, so the next sync retries the whole ingest.
 8. Return the summary. `alertsQueued` is `0` until stage 10.
+
+Test hook: a request field `_testFailAfter` (`drive`, `latest` or `history`) throws after that step. It is only reachable with the correct secret and exists for the forced-exception acceptance check.
 
 ### `Views.gs`
 

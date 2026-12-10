@@ -113,6 +113,8 @@ function install() {
     }
   });
 
+  buildChartTab();
+
   // 4. Properties.
   Config.set('SCHEMA_VERSION', Config.SCHEMA_VERSION);
   Config.set('ALERT_PCT', Config.DEFAULT_ALERT_PCT);
