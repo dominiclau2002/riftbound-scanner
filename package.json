@@ -1,0 +1,24 @@
+{
+  "name": "riftbound-scanner",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dominiclau2002/riftbound-scanner.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/dominiclau2002/riftbound-scanner/issues"
+  },
+  "homepage": "https://github.com/dominiclau2002/riftbound-scanner#readme",
+  "devDependencies": {
+    "@google/clasp": "^3.4.1"
+  }
+}
