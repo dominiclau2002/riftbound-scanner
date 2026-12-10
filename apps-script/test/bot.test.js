@@ -171,7 +171,7 @@ test('search, add buttons, already on list, forged id, remove, list, alert', () 
   const search = e.sent.at(-1);
   assert.match(search.text, /<b>Irelia, Blade Dancer<\/b> · <code>RAD · 195\/221<\/code> · Rare/);
   assert.match(search.text, /^<b>Search<\/b> · <b>irelia blade<\/b>\n-{30}\n1\. /);
-  assert.match(search.text, /\n-{30}\n<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
+  assert.match(search.text, /\n-{30}\nPrices from <a href="https:\/\/www\.tcgplayer\.com\/search\/riftbound-league-of-legends-trading-card-game\/product\?productLineName=riftbound-league-of-legends-trading-card-game&q=irelia">TCGplayer<\/a>\n<i>Group limit 20 messages\/min · \d+ sent in the last minute<\/i>$/);
   assert.match(search.text, /Normal \$3\.10 · Foil \$10\.00/);
   const buttons = search.reply_markup.inline_keyboard[0];
   assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F']]);
@@ -549,4 +549,26 @@ test('images switched off: no button, no photo, no API request, chart without im
   assert.equal(e.tgCalls.filter((c) => c.method === 'answerCallbackQuery').at(-1).payload.text, 'Card images are turned off');
   assert.deepEqual(calls, []);
   assert.equal(e.tab('chart').formulas.K3, undefined);
+});
+
+test('price source line: once, above the limit line, only when prices are shown', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  const src = (t) => (t.match(/Prices from <a href="([^"]+)">TCGplayer<\/a>/g) || []).length;
+  e.handle(e.msg('/price riven exile sig'));
+  const priceText = e.sent.at(-1).text;
+  assert.equal(src(priceText), 1);
+  assert.match(priceText, /&q=riven">TCGplayer<\/a>\n<i>Group limit/);
+  e.handle(e.msg('/search brawl'));
+  assert.doesNotMatch(e.sent.at(-1).text, /Prices from/, 'no results, no source');
+  e.handle(e.msg('/help'));
+  assert.doesNotMatch(e.sent.at(-1).text, /Prices from/);
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 't', CHAT);
+  e.handle(e.msg('/list'));
+  assert.match(e.sent.at(-1).text, /productLineName=riftbound-league-of-legends-trading-card-game">TCGplayer<\/a>\n<i>Group limit/);
+  e.handle(e.msg('/remove'));
+  assert.doesNotMatch(e.sent.at(-1).text, /Prices from/);
+  const r = e.ingest(snapshot('2026-12-10T20:00:00+0000', (s) => price(s, 700001, 'Foil', 20)));
+  assert.equal(r.alertsQueued, 1);
+  assert.match(e.rows('outbox').at(-1)[3], /Threshold 5%\. \/list for all watched cards\.\nPrices from <a href="[^"]+">TCGplayer<\/a>$/);
 });

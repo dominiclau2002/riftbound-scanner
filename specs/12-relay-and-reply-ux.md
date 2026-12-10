@@ -31,6 +31,7 @@ Bot replies in a few seconds instead of up to a minute, clearer reply formatting
 - Card number in a code box: `<code>RAD · 173*/167</code>` (also stops `/167` becoming a command link).
 - A dashed divider line under every header (`Search · <query>`, `Add · <query>`, `Prices · <query>`, `Remove`, `Watchlist (n)`, the alert title, `/help` sections), between items, and above the closing lines and the limit footer.
 - Price moves: 📈 for a rise, 📉 for a fall (Telegram cannot color text and Unicode has no green up arrow), in alerts and `/list`.
+- Replies that show prices (`/search`, `/add`, `/price`, `/list`) and alerts carry one source line just above the limit line: `Prices from TCGplayer`, linked to a TCGplayer search for the top result's root name (champion, else card name) or, for `/list` and alerts, to the Riftbound product line.
 - Every command reply ends with the group limit: `Group limit 20 messages/min · <n> sent in the last minute`.
 
 ### Sheet

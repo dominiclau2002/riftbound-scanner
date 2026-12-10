@@ -235,9 +235,10 @@ var Bot = {
     return '<i>Group limit ' + Bot.LIMIT_PER_MIN + ' messages/min · ' + n + ' sent in the last minute</i>';
   },
 
-  reply: function (chatId, text, replyMarkup) {
+  // source: optional line (HTML) naming where the prices come from, just above the limit line.
+  reply: function (chatId, text, replyMarkup, source) {
     // The footer counts this reply too (one message unless it is very long).
-    var parts = Telegram_split(text + '\n' + Commands.DIVIDER + '\n' + Bot.footer(chatId, 1));
+    var parts = Telegram_split(text + '\n' + Commands.DIVIDER + '\n' + (source ? source + '\n' : '') + Bot.footer(chatId, 1));
     for (var i = 0; i < parts.length; i++) {
       var params = { chat_id: chatId, text: parts[i], parse_mode: 'HTML', disable_web_page_preview: true };
       if (i === parts.length - 1 && replyMarkup) params.reply_markup = replyMarkup;

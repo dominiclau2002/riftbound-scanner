@@ -57,6 +57,7 @@ var Alerts = {
     }
     lines.push(Commands.DIVIDER);
     lines.push('Threshold ' + pct + '%. /list for all watched cards.');
+    lines.push(Commands.sourceLine(null));
     return lines.join('\n');
   },
 

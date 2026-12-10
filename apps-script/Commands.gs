@@ -12,7 +12,7 @@ var Commands = {
     var cmd = m[1].toLowerCase();
     var arg = (m[2] || '').trim();
     var chatId = msg.chat.id;
-    var reply = function (text, markup) { Bot.reply(chatId, text, markup || null); };
+    var reply = function (text, markup, source) { Bot.reply(chatId, text, markup || null, source); };
     switch (cmd) {
       case 'search': case 'add': return Commands.search_(arg, reply, cmd, chatId);
       case 'remove': return Commands.remove_(arg, reply, chatId);
@@ -31,6 +31,20 @@ var Commands = {
   // Card number in a code box: easy to copy, and "/167" never becomes a command link.
   numberHtml: function (disp) {
     return disp ? '<code>' + Telegram_escapeHtml(disp) + '</code>' : '';
+  },
+
+  // Price source (TCGplayer, via TCGCSV). With a card: TCGplayer search for its root name
+  // (the champion, else the card name), so every Riven printing links to the Riven results.
+  TCGPLAYER_LINE: 'riftbound-league-of-legends-trading-card-game',
+
+  sourceUrl: function (card) {
+    var base = 'https://www.tcgplayer.com/search/' + Commands.TCGPLAYER_LINE + '/product?productLineName=' + Commands.TCGPLAYER_LINE;
+    var q = card ? (card.champ || card.base || '') : '';
+    return q ? base + '&q=' + encodeURIComponent(q) : base;
+  },
+
+  sourceLine: function (card) {
+    return 'Prices from <a href="' + Commands.sourceUrl(card) + '">TCGplayer</a>';
   },
 
   // 📈 rise, 📉 fall (Telegram cannot color text; no green up-arrow emoji exists).
@@ -77,7 +91,7 @@ var Commands = {
     lines.push(Commands.DIVIDER);
     if (res.total > res.results.length) lines.push('<i>' + (res.total - res.results.length) + ' more. Add words to narrow it down.</i>');
     lines.push(Config.IMAGES_ENABLED ? 'Tap + to watch a finish, 🖼 for the card image.' : 'Tap a button to watch that finish.');
-    reply(lines.join('\n'), keyboard.length ? { inline_keyboard: keyboard } : null);
+    reply(lines.join('\n'), keyboard.length ? { inline_keyboard: keyboard } : null, Commands.sourceLine(res.results[0].card));
   },
 
   remove_: function (arg, reply, chatId) {
@@ -124,7 +138,7 @@ var Commands = {
     });
     lines.push(Commands.DIVIDER);
     lines.push('Alert threshold ' + Config.alertPct(chatId) + '%.');
-    reply(lines.join('\n'));
+    reply(lines.join('\n'), null, Commands.sourceLine(null));
   },
 
   pct: function (v) {
@@ -151,7 +165,7 @@ var Commands = {
       lines.push(Commands.cardLine(r.card));
       lines.push('    ' + Commands.priceLine(r.card));
     });
-    reply(lines.join('\n'));
+    reply(lines.join('\n'), null, Commands.sourceLine(res.results[0].card));
   },
 
   alert_: function (arg, reply, chatId) {
