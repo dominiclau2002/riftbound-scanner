@@ -33,6 +33,7 @@ Shared Apps Script pieces every later stage uses, plus a clean reset and install
   1. Delete every project trigger.
   2. Delete every Script Property except `Config.SECRET_KEYS`.
   3. Trash the Drive files this script created (IDs from properties, plus any file in Drive named as in `00-overview.md` that this script can see).
+     All Drive access uses the Advanced Drive service (`Drive`, v3, enabled in `appsscript.json`). `DriveApp` search needs the full `drive` or `drive.readonly` scope; the Drive API with `drive.file` lists exactly the files this script created.
   4. Delete the tabs listed in `Config` if present. If that would leave zero tabs, insert a blank tab named `_` first.
   5. If `TELEGRAM_BOT_TOKEN` is set, call `deleteWebhook` with `drop_pending_updates=true`, so no old update is replayed.
   6. Log what was removed.
