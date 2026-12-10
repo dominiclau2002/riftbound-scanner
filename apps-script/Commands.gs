@@ -183,6 +183,8 @@ var Commands = {
       'set: ogn, sfd, unl, ven, rad, ...',
       'Single letters need a key: type:U, rarity:R, ...',
       'Example: <code>/add jinx foil red</code>',
+      Commands.DIVIDER,
+      'Made by @donininic. Message him with any issues or suggestions for the bot.',
     ].join('\n');
   },
 
