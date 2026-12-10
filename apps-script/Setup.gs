@@ -65,6 +65,9 @@ function resetAll() {
     ss.deleteSheet(sheet);
     removed.tabs.push(Config.TABS[key]);
   });
+  // Let Sheets finish deleting large tabs before install() inserts new ones in the same run;
+  // without this, insertSheet failed with "Service Spreadsheets failed while accessing document".
+  SpreadsheetApp.flush();
 
   // 5. Drop any pending Telegram updates so nothing old is replayed.
   var token = Config.get('TELEGRAM_BOT_TOKEN');

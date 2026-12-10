@@ -127,7 +127,7 @@ export function fakeSpreadsheet(tabNames = ['Sheet1']) {
     };
     return b;
   };
-  return { ss, SpreadsheetApp: { getActiveSpreadsheet: () => ss, getActive: () => ss, newDataValidation } };
+  return { ss, SpreadsheetApp: { getActiveSpreadsheet: () => ss, getActive: () => ss, newDataValidation, flush: () => {} } };
 }
 
 export function fakeScriptApp() {
