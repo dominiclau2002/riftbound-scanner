@@ -14,7 +14,8 @@
 
 ```js
 export const SNAPSHOT_SCHEMA = 1;
-export function buildSnapshot({ stamp, fetchedAt, categoryId, groups, productsByGroup, pricesByGroup })
+export function buildSnapshot({ stamp, fetchedAt, categoryId, groups, productsByGroup, pricesByGroup, onWarning })
+// onWarning({ productId, kind: 'number' | 'unpriced', message }) is optional
 export function parseNumber(raw)          // see below
 export function splitName(name)           // see below
 export function deriveVariantClass(p)     // see below
@@ -41,7 +42,7 @@ export function validateSnapshot(snap)    // returns array of problems, empty wh
     "champion": "Riven",
     "archetype": "The Exile",
     "isCard": true,
-    "number": { "raw": "173*/167", "base": "173", "suffix": "*", "total": "167", "display": "RAD · 173*/167" },
+    "number": { "raw": "173*/167", "prefix": null, "base": "173", "suffix": "*", "total": "167", "display": "RAD · 173*/167" },
     "rarity": "Showcase",
     "cardType": "Legend",
     "domains": ["Calm", "Chaos"],
@@ -63,12 +64,18 @@ Fields that TCGCSV does not supply are `null`, never omitted. Keep every `extend
 
 - `setCode`: group `abbreviation`. If empty, `null`.
 - `splitName(name)`:
-  - `nameTag`: text inside a trailing `( ... )`, for example `Signature`, `Alternate Art`, `Overnumbered`. Else `null`.
-  - `baseName`: name without the trailing parenthetical, trimmed.
+  - `nameTag`: the text of every trailing `( ... )` group, in order, joined with `, `. Examples: `Signature`, `Alternate Art`, `Overnumbered`; `Kai'Sa, Daughter of the Void (Metal) (Best Of)` gives `Metal, Best Of`. Else `null`.
+  - `baseName`: name without any trailing parenthetical groups, trimmed.
   - If `baseName` contains a comma: `champion` is the text before the first comma, `archetype` the rest, both trimmed. Example: `Irelia, Blade Dancer` gives `Irelia` and `Blade Dancer`. Else both `null`.
   - Sealed products have names like `Radiance - Booster Pack`. They have no `Number` and get `isCard: false`.
-- `parseNumber(raw)`: match `^(\d+)([a-z*]*)\/(\d+)$` (case-insensitive). Examples: `001/167`, `086a/167`, `173*/167`. Keep leading zeros in `base`. If no match, return `{ raw, base: null, suffix: null, total: null, display: raw }` and count it as a parse warning.
-- `display`: `"<setCode> · <base><suffix>/<total>"`, with a middle dot and spaces, matching how collectors write it.
+- `parseNumber(raw)` returns `{ raw, prefix, base, suffix, total, display }`. It matches `^(?:([A-Z0-9]+) +)?([A-Z]*)(\d+)([a-z*]*)(?:\/(\d+))?$` (case-insensitive) against the first side of the value (text before ` // `, for double-sided tokens). `prefix` joins the set-style word and the letters before the digits with a space, or is `null`. `total` is `null` when there is no `/total`. Keep leading zeros in `base`. `display` is `raw`. Live forms seen in the stage 03 survey:
+  - `001/167`, `086a/167`, `173*/167`: prefix `null`
+  - `SP4/005` (Special): prefix `SP`, base `4`, total `005`
+  - `T1A 001/005` (T1 bundle): prefix `T1A`
+  - `R04`, `R04a` (runes): prefix `R`, total `null`
+  - `T01`, `T02 // T05` (tokens): prefix `T`, base from the first side, total `null`
+  If nothing matches, return `{ raw, prefix: null, base: null, suffix: null, total: null, display: raw }` and count it as a parse warning.
+- `display` on a card: `"<setCode> · <raw>"`, with a middle dot and spaces, matching how collectors write it (`RAD · 173*/167`). Just `raw` when `setCode` is `null`.
 - `domains` and `tags`: split the source value on `;`, trim, drop empties.
 - `isCard`: true when the product has a `Number` entry.
 - `finishes`: one key per `subTypeName` in prices. `market` from `marketPrice`, `low` from `lowPrice`, `mid` from `midPrice`, `high` from `highPrice`, `directLow` from `directLowPrice`.
@@ -79,18 +86,24 @@ Fields that TCGCSV does not supply are `null`, never omitted. Keep every `extend
 
 | Class | Rule |
 |---|---|
-| `SON` | suffix contains `*`, or `nameTag` is `Signature` |
-| `AA` | suffix contains `a`, or `nameTag` is `Alternate Art` |
-| `PR` | suffix contains `b`, or rarity is `Promo` |
+| `SON` | suffix contains `*`, or a `nameTag` part is `Signature` |
+| `AA` | `total` is set and suffix contains `a`, or a `nameTag` part is `Alternate Art` |
+| `ULT` | a `nameTag` part is `Ultimate` |
+| `SP` | `prefix` is `SP` |
+| `PR` | `total` is set and suffix contains `b`, or rarity is `Promo` |
 | `ON` | `base` and `total` are numbers and `base > total` |
 | `BASE` | any other card |
 | `null` | not a card |
 
-Ultimate (`ULT`) and Special (`SP`) are not yet mapped. Before closing this stage, run `node sync/test/survey.js` (live, at most 32 requests) that prints every distinct `rarity`, `nameTag`, number suffix and set code, plus the products whose number failed to parse. Add rules for `ULT` and `SP` to the table above from what the survey shows, and record the survey output summary in `STATUS.md`.
+A "`nameTag` part" is one of the `, `-joined trailing tags. The letter-suffix rules need a `total`, so rune art variants such as `R04b` stay `BASE` instead of becoming promos.
+
+`ULT` and `SP` were added from the stage 03 survey (2026-12-10). Ultimate cards are marked only by the `(Ultimate)` name tag (rarity `Showcase`, numbers above the set total). Special cards have the `SP` number prefix (rarity `Showcase`). To re-check after new sets, run `node sync/test/survey.js` (live, at most 32 requests) that prints every distinct `rarity`, `nameTag`, number suffix and set code, plus the products whose number failed to parse and the variant class counts. Add rules for any new variant marker to the table above, and record the survey output summary in `STATUS.md`.
 
 ### Validation
 
-`validateSnapshot` flags: no products; duplicate `productId`; a card with no finishes; a price that is negative or not a number; schema mismatch. A snapshot with problems must not be sent to ingest.
+`validateSnapshot` flags: no products; duplicate `productId`; more than 10% of cards with no finishes (a sign the price fetch broke); a price that is negative or not a number; schema mismatch. A snapshot with problems must not be sent to ingest.
+
+A card with no finishes on its own is normal: TCGplayer has no price for some promos and serial-numbered cards (47 of 1,812 cards in the survey). It stays in the snapshot with `finishes: {}`, and `buildSnapshot` reports it as an `unpriced` warning through `onWarning`, separate from the `number` parse warnings.
 
 ## Out of scope
 
@@ -102,4 +115,5 @@ Network calls, search normalization (stage 07).
 - [ ] Unit tests for `splitName` cover: `Irelia, Blade Dancer`; `Riven, The Exile`; `K'Sante, Courageous (Alternate Art)`; `Brawl`; `Radiance - Booster Pack`.
 - [ ] Unit tests for `parseNumber` cover `001/167`, `086a/167`, `173*/167` and an unparseable value.
 - [ ] Survey run done, `ULT` and `SP` rules added or recorded as not present, summary in `STATUS.md`.
-- [ ] Building the full live snapshot gives zero validation problems and fewer than 1% parse warnings among cards.
+- [ ] Building the full live snapshot gives zero validation problems. Every card number format that does not fit `<digits><suffix>/<digits>` (for example rune numbers like `R01c`, see `glossary.md`) is listed in `STATUS.md` and either parsed by an added rule or kept as `raw` with a stated reason.
+- [ ] Every value marked **(unverified)** in `glossary.md` that the survey can settle is updated to **(observed)** or corrected.

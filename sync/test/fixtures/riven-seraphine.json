@@ -1,0 +1,133 @@
+{
+  "stamp": "2026-12-09T20:06:35+0000",
+  "categoryId": 89,
+  "groups": [
+    {
+      "groupId": 24819,
+      "name": "Radiance",
+      "abbreviation": "RAD",
+      "isSupplemental": false,
+      "publishedOn": "2026-10-23T00:00:00",
+      "modifiedOn": "2026-12-01T16:11:38.327",
+      "categoryId": 89
+    }
+  ],
+  "products": [
+    {
+      "productId": 724654,
+      "name": "Riven, The Exile (Signature)",
+      "cleanName": "Riven The Exile Signature",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/724654_200w.jpg",
+      "categoryId": 89,
+      "groupId": 24819,
+      "url": "https://www.tcgplayer.com/product/724654/riftbound-league-of-legends-trading-card-game-radiance-riven-the-exile-signature",
+      "modifiedOn": "2026-10-23T04:10:19.5",
+      "imageCount": 0,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": "2026-10-23T00:00:00",
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Showcase"
+        },
+        {
+          "name": "Number",
+          "displayName": "Number",
+          "value": "173*/167"
+        },
+        {
+          "name": "Description",
+          "displayName": "Description",
+          "value": "Units you play to battlefields you control enter ready."
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Legend"
+        },
+        {
+          "name": "Tag",
+          "displayName": "Tag",
+          "value": "Riven"
+        },
+        {
+          "name": "Domain",
+          "displayName": "Domain",
+          "value": "Calm;Chaos"
+        }
+      ]
+    },
+    {
+      "productId": 724655,
+      "name": "Seraphine, Starry-Eyed Songstress (Signature)",
+      "cleanName": "Seraphine Starry Eyed Songstress Signature",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/724655_200w.jpg",
+      "categoryId": 89,
+      "groupId": 24819,
+      "url": "https://www.tcgplayer.com/product/724655/riftbound-league-of-legends-trading-card-game-radiance-seraphine-starry-eyed-songstress-signature",
+      "modifiedOn": "2026-10-23T04:10:19.5",
+      "imageCount": 0,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": "2026-10-23T00:00:00",
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Showcase"
+        },
+        {
+          "name": "Number",
+          "displayName": "Number",
+          "value": "174*/167"
+        },
+        {
+          "name": "Description",
+          "displayName": "Description",
+          "value": "As an additional cost to play a spell, you may exhaust me and three friendly units to reduce the cost of that spell by 2."
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Legend"
+        },
+        {
+          "name": "Tag",
+          "displayName": "Tag",
+          "value": "Seraphine"
+        },
+        {
+          "name": "Domain",
+          "displayName": "Domain",
+          "value": "Mind;Order"
+        }
+      ]
+    }
+  ],
+  "prices": [
+    {
+      "productId": 724654,
+      "lowPrice": 631.01,
+      "midPrice": 957.61,
+      "highPrice": 1190,
+      "marketPrice": 997.51,
+      "directLowPrice": null,
+      "subTypeName": "Foil"
+    },
+    {
+      "productId": 724655,
+      "lowPrice": 579.99,
+      "midPrice": 730,
+      "highPrice": 1540,
+      "marketPrice": 836.39,
+      "directLowPrice": null,
+      "subTypeName": "Foil"
+    }
+  ]
+}

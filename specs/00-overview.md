@@ -142,6 +142,10 @@ apps-script/
 .github/workflows/sync.yml           (stage 06)
 ```
 
+## Game and data terms
+
+`specs/glossary.md` explains Riftbound card names, card numbers, sets, card types, rarities, collector terms and domains, and where each appears in TCGCSV data. Read it in stages 03, 07, 09 and 10.
+
 ## Stage order
 
 | # | Spec | Builds |

@@ -6,7 +6,7 @@ This repo is built with spec-driven development. Follow these rules in every ses
 
 1. Read `specs/00-overview.md` and `specs/STATUS.md` first. Always.
 2. Work on exactly one stage: the first stage in `STATUS.md` that is not `done`.
-3. Read only that stage's spec file. Do not open other stage specs unless the current spec names one under "Depends on" and you need a specific interface from it.
+3. Read only that stage's spec file. Do not open other stage specs unless the current spec names one under "Depends on" and you need a specific interface from it. Also read `specs/glossary.md` in stages 03, 07, 09 and 10, or whenever you meet a Riftbound term you do not know.
 4. Implement only what the spec's "Scope" lists. Anything under "Out of scope" waits for its own stage.
 5. Before calling a stage done, run every check under "Acceptance checks" and record the result in `STATUS.md` (date, pass or fail, notes).
 6. If the spec is wrong or incomplete, stop and propose an edit to the spec. Do not silently change behavior that the spec defines.
