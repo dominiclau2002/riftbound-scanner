@@ -7,7 +7,7 @@ import {
 } from './harness.js';
 import { buildSnapshot, validateSnapshot } from '../../sync/snapshot.js';
 
-const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs'];
+const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs'];
 const SECRET = 'f'.repeat(64);
 const SECRETS = { INGEST_SECRET: SECRET, TELEGRAM_BOT_TOKEN: '1:tok', TELEGRAM_CHAT_ID: '-100' };
 const fixture = JSON.parse(readFileSync(new URL('../../sync/test/fixtures/riven-seraphine.json', import.meta.url), 'utf8'));
@@ -93,6 +93,8 @@ test('ingest writes the Drive file, latest, history and LAST_STAMP', () => {
   assert.equal(file.description, snap.stamp);
   assert.deepEqual(JSON.parse(file.content), snap);
   assert.equal(e.props.PREV_SNAPSHOT_FILE_ID, undefined);
+  const index = JSON.parse(e.drive.files.find((f) => f.id === e.props.INDEX_FILE_ID).content);
+  assert.deepEqual(index.cards.map((c) => c.id).sort(), [700001, 724654, 724655]);
 
   const latest = e.dataRows('latest');
   assert.deepEqual(latest.map((r) => r[0]), ['700001|Normal', '700001|Foil', '724654|Foil', '724655|Foil', '700002|Normal']);
@@ -171,7 +173,8 @@ for (const step of ['drive', 'latest', 'history']) {
     const prev = e.drive.files.find((f) => f.id === aFile);
     assert.equal(prev.name, 'riftbound-snapshot.prev.json');
     assert.equal(prev.trashed, false);
-    const live = e.drive.files.filter((f) => !f.trashed).map((f) => [f.name, f.description]).sort();
+    const live = e.drive.files.filter((f) => !f.trashed && f.name !== 'riftbound-index.json').map((f) => [f.name, f.description]).sort();
+    assert.deepEqual(e.drive.files.filter((f) => !f.trashed && f.name === 'riftbound-index.json').map((f) => f.id), [e.props.INDEX_FILE_ID]);
     assert.deepEqual(live, [['riftbound-snapshot.json', b.stamp], ['riftbound-snapshot.prev.json', a.stamp]]);
     // history: 4 rows for A's date and 4 for B's date, never 8 for B.
     const dates = e.dataRows('history').map((r) => r[0]);
@@ -196,7 +199,8 @@ test('a third stamp rotates: oldest trashed, prev = second', () => {
   const ids = stamps.map((st) => { e.ingest(snapshot(st)); return e.props.SNAPSHOT_FILE_ID; });
   assert.equal(e.props.PREV_SNAPSHOT_FILE_ID, ids[1]);
   assert.equal(e.drive.files.find((f) => f.id === ids[0]).trashed, true);
-  assert.equal(e.drive.files.filter((f) => !f.trashed).length, 2);
+  assert.equal(e.drive.files.filter((f) => !f.trashed && f.name.startsWith('riftbound-snapshot')).length, 2);
+  assert.equal(e.drive.files.filter((f) => !f.trashed && f.name === 'riftbound-index.json').length, 1);
   assert.equal(e.dataRows('history').length, 12);
 });
 

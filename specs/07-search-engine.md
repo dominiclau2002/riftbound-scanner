@@ -48,7 +48,7 @@ A query is a list of tokens. Each token is classified in this order:
 3. **Unambiguous shorthand** (bare word, no key needed), from the glossary below.
 4. **Name term**: everything else, normalized.
 
-Ambiguous shorthand needs a key: `U` (Unit or Uncommon), `R` (Rare or Rune), `C` (Common), `E` (Epic), `S` (Spell), `T` (Token), `P` (Promo), `L` (Legend). Used bare, they are treated as name terms and the reply shows a hint such as `Did you mean type:U or rarity:U?`.
+Ambiguous shorthand needs a key: `U` (Unit or Uncommon), `R` (Rare or Rune), `C` (Common), `E` (Epic), `S` (Spell), `T` (Token), `P` (Promo), `L` (Legend). Used bare, they are left out of the name terms (so `irelia U` still lists Irelia cards) and the reply shows a hint such as `Did you mean type:U or rarity:U?`.
 
 ### Glossary for filters
 
@@ -94,7 +94,7 @@ Values in the data are matched case-insensitively. Check the exact `cardType` st
    - 60: every query term matches the champion or a tag (`Irelia` finds every Irelia card).
    - 0 to 50: fuzzy. For each query term, best token similarity using Damerau-Levenshtein. A term counts as matched when distance is at most 1 for words of 4 to 6 letters and at most 2 for 7 or more. Words under 4 letters need an exact or prefix match. Score = 50 × matched terms / total terms.
 4. Final score = name score + number score + 5 per matched filter. Drop cards scoring below 30 when name terms were given.
-5. Sort by score, then set, then number. Return the top `limit` with a `why` string for debugging.
+5. Sort by score, then variant (BASE, AA, ON, SON, ULT, SP, PR), then cards with a price before unpriced ones, then set, then number. (Added in stage 07: with the spec's set-first tie-break, `irelai blade dancer` put an unpriced OPP promo first.) Return the top `limit` with a `why` string for debugging.
 
 ### Results shape for the bot
 

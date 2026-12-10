@@ -119,6 +119,25 @@ var Ingest = {
     return created.id;
   },
 
+  // Step 4.4. New index file, then trash the old one, then store INDEX_FILE_ID.
+  writeIndexFile_: function (index, stamp) {
+    var created = Drive.Files.create(
+      { name: Config.FILES.index, mimeType: 'application/json', description: stamp },
+      Utilities.newBlob(JSON.stringify(index), 'application/json', Config.FILES.index),
+      { fields: 'id' }
+    );
+    var oldId = Config.get('INDEX_FILE_ID');
+    if (oldId && oldId !== created.id) {
+      try {
+        Drive.Files.update({ trashed: true }, oldId);
+      } catch (e) {
+        Log.warn('ingest', 'could not trash old index ' + oldId + ': ' + (e && e.message));
+      }
+    }
+    Config.set('INDEX_FILE_ID', created.id);
+    return created.id;
+  },
+
   run_: function (req) {
     var started = Date.now();
     var problems = [];
@@ -148,8 +167,9 @@ var Ingest = {
       return { ok: true, duplicate: true, stamp: req.stamp };
     }
 
-    // 4. Drive.
+    // 4. Drive: snapshot (4.1-4.3), then the search index (4.4, stage 07).
     Ingest.writeSnapshotFiles_(text, req.stamp);
+    Ingest.writeIndexFile_(Search_buildIndex(snap), req.stamp);
     Ingest.maybeFail_(req, 'drive');
 
     // 5. latest tab.
