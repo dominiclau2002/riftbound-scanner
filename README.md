@@ -96,4 +96,4 @@ Example: `/add jinx foil red`.
 
 - `npm test` runs the Node tests (`sync/test`, `apps-script/test`). Apps Script files are loaded with `node:vm` and fake services.
 - `node sync/index.js --dry-run` (needs `TCGCSV_USER_AGENT`) builds `snapshot.local.json` from live data without calling the web app.
-- `node --env-file=.env sync/test/ingest-check.js --raw <dump>` and `sync/test/alert-check.js` run live checks against the deployed web app (`.env` holds `WEBAPP_URL` and `INGEST_SECRET`; it is git-ignored).
+- `node --env-file=.env sync/test/ingest-check.js --raw <dump>` and `sync/test/alert-check.js` run live checks against the deployed web app (copy `.env.example` to `.env` and fill in `WEBAPP_URL` and `INGEST_SECRET`; `.env` is git-ignored).
