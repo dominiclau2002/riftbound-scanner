@@ -40,10 +40,13 @@ function Search_buildIndex(snapshot) {
     [p.cleanName, p.baseName, p.champion, p.archetype].concat(p.tags || []).forEach(function (s) {
       Search_tokens_(s).forEach(function (t) { toks[t] = true; });
     });
+    var px = {};
     var fin = Object.keys(p.finishes || {}).filter(function (f) {
       var m = p.finishes[f] && p.finishes[f].market;
-      return m !== null && m !== undefined;
-    });
+      if (m === null || m === undefined) return false;
+      px[f] = m;
+      return true;
+    }).sort(function (a, b) { return (a === 'Normal' ? 0 : 1) - (b === 'Normal' ? 0 : 1); });
     cards.push({
       id: p.productId,
       name: p.name,
@@ -64,6 +67,7 @@ function Search_buildIndex(snapshot) {
       dom: (p.domains || []).map(Search_normalize),
       vc: p.variantClass,
       fin: fin,
+      px: px,
       toks: Object.keys(toks),
     });
   });

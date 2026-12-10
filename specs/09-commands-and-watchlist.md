@@ -51,7 +51,7 @@ Replies go through the outbox, except `answerCallbackQuery`, which must be sent 
 ### Reading data
 
 - Index: from `CacheService` (chunked, keyed by `LAST_STAMP`), else from the Drive file, then cached.
-- Prices for replies: from the snapshot file, cached the same way, or from the `latest` tab if the cache misses and the file read fails.
+- Prices for replies: from the search index, which carries `px` (market price per finish) for every card since stage 09. The bot never loads the 2.6 MB snapshot. (Changed in stage 09: one small file per tick instead of two.)
 - If there is no snapshot yet: reply `No price data yet. The first sync runs at 04:23 SGT.`
 
 ### Message format

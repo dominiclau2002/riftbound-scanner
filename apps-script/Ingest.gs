@@ -167,6 +167,17 @@ var Ingest = {
       return { ok: true, duplicate: true, stamp: req.stamp };
     }
 
+    // Names of watched cards from the current (old) index, for "Not in today's data" lines.
+    // Read before step 4 replaces INDEX_FILE_ID.
+    var oldNames = {};
+    try {
+      var watched = Watchlist.read();
+      var oldIndex = watched.length ? BotData.index() : null;
+      if (oldIndex) watched.forEach(function (w) { if (oldIndex.byId[w.productId]) oldNames[w.productId] = oldIndex.byId[w.productId].name; });
+    } catch (e) {
+      Log.warn('ingest', 'old index not readable for alert names: ' + (e && e.message));
+    }
+
     // 4. Drive: snapshot (4.1-4.3), then the search index (4.4, stage 07).
     Ingest.writeSnapshotFiles_(text, req.stamp);
     Ingest.writeIndexFile_(Search_buildIndex(snap), req.stamp);
@@ -180,13 +191,21 @@ var Ingest = {
     var historyRows = Views.appendHistory(snap);
     Ingest.maybeFail_(req, 'history');
 
+    // 6.5 Alerts (stage 10). Never blocks a data update.
+    var alertsQueued = 0;
+    try {
+      alertsQueued = Alerts.run(snap, { forceError: req._testFailAlerts === true, oldNames: oldNames });
+    } catch (e) {
+      Log.error('alerts', 'alerts failed, ingest continues: ' + (e && e.message));
+    }
+
     // 7. Commit point.
     Config.set('LAST_STAMP', req.stamp);
 
     var seconds = ((Date.now() - started) / 1000).toFixed(1);
     Log.info('ingest', 'ingested ' + req.stamp + ': ' + snap.products.length + ' products, ' +
-      historyRows + ' history rows, ' + seconds + ' s');
-    return { ok: true, stamp: req.stamp, products: snap.products.length, historyRows: historyRows, alertsQueued: 0 };
+      historyRows + ' history rows, ' + alertsQueued + ' alert messages, ' + seconds + ' s');
+    return { ok: true, stamp: req.stamp, products: snap.products.length, historyRows: historyRows, alertsQueued: alertsQueued };
   },
 };
 

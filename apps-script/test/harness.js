@@ -82,6 +82,8 @@ export function fakeSpreadsheet(tabNames = ['Sheet1']) {
           },
           setValue: (v) => range.setValues([[v]]),
           setFormula: (f) => { sheet.formulas[a1 || `${r},${c}`] = f; return range; },
+          getValues: () => Array.from({ length: nr === Infinity ? Math.max(0, rows.length - r + 1) : nr }, (_, i) =>
+            Array.from({ length: nc }, (_, j) => { const v = (rows[r - 1 + i] || [])[c - 1 + j]; return v === undefined || v === null ? '' : v; })),
           getDisplayValues: () => Array.from({ length: nr }, (_, i) =>
             Array.from({ length: nc }, (_, j) => String((rows[r - 1 + i] || [])[c - 1 + j] ?? ''))),
           clearContent: () => {
@@ -134,6 +136,7 @@ export function fakeScriptApp() {
   const triggers = [];
   const ScriptApp = {
     triggers,
+    getOAuthToken: () => 'fake-oauth-token',
     getProjectTriggers: () => [...triggers],
     deleteTrigger: (t) => { triggers.splice(triggers.indexOf(t), 1); },
     newTrigger: (fn) => {
@@ -214,11 +217,53 @@ export function fakeUtilities() {
     newBlob: (data) => blob(typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data.map((b) => b & 255))),
     ungzip: (b) => blob(gunzipSync(b.bytes)),
     formatDate: (d, tz, fmt) => {
+      if (fmt === 'd MMM yyyy') return new Intl.DateTimeFormat('en-GB', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric' }).format(d);
       if (fmt === 'yyyy-MM-dd') return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
       return d.toISOString();
     },
     sleep: () => {},
+    getUuid: () => `uuid-${++uuidCounter}`,
   };
+}
+let uuidCounter = 0;
+
+export function fakeCache() {
+  const store = {};
+  const cache = {
+    store,
+    get: (k) => (k in store ? store[k] : null),
+    getAll: (keys) => Object.fromEntries(keys.filter((k) => k in store).map((k) => [k, store[k]])),
+    put: (k, v) => { if (String(v).length > 100 * 1024) throw new Error('value too large'); store[k] = String(v); },
+    putAll: (obj) => { Object.entries(obj).forEach(([k, v]) => cache.put(k, v)); },
+  };
+  return { cache, CacheService: { getScriptCache: () => cache } };
+}
+
+// Telegram + Drive download over one fake UrlFetchApp. telegram(method, payload) -> { code, body }.
+export function fakeHttp({ telegram, drive }) {
+  const calls = [];
+  const UrlFetchApp = {
+    calls,
+    fetch: (url, opts = {}) => {
+      calls.push({ url, opts });
+      let code = 200;
+      let body = '';
+      const tgm = /^https:\/\/api\.telegram\.org\/bot[^/]+\/(\w+)$/.exec(url);
+      const dm = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/([^?]+)\?alt=media$/.exec(url);
+      if (tgm) {
+        const r = telegram(tgm[1], opts.payload ? JSON.parse(opts.payload) : {});
+        code = r.code ?? 200;
+        body = JSON.stringify(r.body);
+      } else if (dm) {
+        const f = drive.files.find((x) => x.id === decodeURIComponent(dm[1]));
+        if (f) body = f.content; else code = 404;
+      } else {
+        code = 404;
+      }
+      return { getResponseCode: () => code, getContentText: () => body };
+    },
+  };
+  return { UrlFetchApp };
 }
 
 // Loads the given .gs files (in order) into one context with the given globals.

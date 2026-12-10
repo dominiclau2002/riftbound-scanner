@@ -1,0 +1,296 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import {
+  loadGs, fakeProperties, fakeSpreadsheet, fakeScriptApp, fakeDrive, fakeLock, fakeCache, fakeHttp,
+} from './harness.js';
+import { buildSnapshot } from '../../sync/snapshot.js';
+
+const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs',
+  'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs'];
+const SECRET = 'f'.repeat(64);
+const TOKEN = '123:ABCtoken';
+const CHAT = '-1001';
+const fixture = JSON.parse(readFileSync(new URL('../../sync/test/fixtures/riven-seraphine.json', import.meta.url), 'utf8'));
+
+function snapshot(stamp, edit) {
+  const products = structuredClone(fixture.products);
+  const prices = structuredClone(fixture.prices);
+  products.push({ productId: 700001, name: 'Irelia, Blade Dancer', cleanName: 'Irelia Blade Dancer', groupId: 24819,
+    extendedData: [{ name: 'Number', value: '195/221' }, { name: 'Rarity', value: 'Rare' }, { name: 'Card Type', value: 'Legend' }] });
+  prices.push({ productId: 700001, subTypeName: 'Normal', marketPrice: 3.1 }, { productId: 700001, subTypeName: 'Foil', marketPrice: 10 });
+  const snap = buildSnapshot({ stamp, fetchedAt: 'x', categoryId: 89, groups: fixture.groups,
+    productsByGroup: { 24819: products }, pricesByGroup: { 24819: prices } });
+  if (edit) edit(snap);
+  return snap;
+}
+const price = (snap, id, finish, v) => { snap.products.find((p) => p.productId === id).finishes[finish].market = v; };
+
+function env({ telegram } = {}) {
+  const p = fakeProperties({ INGEST_SECRET: SECRET, TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_CHAT_ID: CHAT });
+  const s = fakeSpreadsheet(['Sheet1']);
+  const d = fakeDrive([]);
+  const sent = [];
+  const tgCalls = [];
+  const state = { updates: [], replies: {} };
+  const tgFn = telegram || ((method, payload) => {
+    tgCalls.push({ method, payload });
+    if (state.replies[method]?.length) return state.replies[method].shift();
+    if (method === 'getUpdates') return { body: { ok: true, result: state.updates.filter((u) => u.update_id >= (payload.offset || 0)) } };
+    if (method === 'sendMessage') { sent.push(payload); return { body: { ok: true, result: { message_id: sent.length } } }; }
+    return { body: { ok: true, result: true } };
+  });
+  const http = fakeHttp({ telegram: tgFn, drive: d.Drive });
+  const ctx = loadGs(FILES, { ...p, ...s, ...fakeScriptApp(), ...d, ...fakeLock(), ...fakeCache(), ...http });
+  ctx.install();
+  tgCalls.length = 0;
+  const ingest = (snap, extra = {}) => {
+    const out = ctx.doPost({ postData: { contents: JSON.stringify({ secret: SECRET, action: 'ingest', stamp: snap.stamp,
+      gzipBase64: gzipSync(Buffer.from(JSON.stringify(snap))).toString('base64'), ...extra }) } });
+    return JSON.parse(out.text);
+  };
+  let nextId = 100;
+  const msg = (text, chat = CHAT, from = { id: 7, first_name: 'Dom' }) => ({ update_id: nextId++, message: { message_id: nextId, chat: { id: Number(chat) }, from, text } });
+  const press = (data, markup) => ({ update_id: nextId++, callback_query: { id: 'cq' + nextId, data, from: { id: 7, first_name: 'Dom' },
+    message: { message_id: 55, chat: { id: Number(CHAT) }, reply_markup: markup } } });
+  const tab = (n) => s.ss.getSheetByName(n);
+  const rows = (n) => tab(n).rows.slice(1).filter((r) => r && r.some((v) => v !== '' && v !== undefined));
+  const handle = (u) => ctx.Commands.handle(u);
+  const flushAll = () => { let clock = Date.now(); ctx.Utilities.sleep = (ms) => { clock += ms; }; return ctx.Outbox.flush(10 ** 9, () => clock); };
+  return { ctx, props: p.store, drive: d.Drive, sent, tgCalls, state, ingest, msg, press, tab, rows, handle, flushAll };
+}
+
+test('Telegram_split: 9,000 characters become 3 parts under 4,096', () => {
+  const e = env();
+  const text = Array.from({ length: 300 }, (_, i) => `line ${String(i).padStart(3, '0')} ` + 'x'.repeat(22)).join('\n');
+  assert.ok(text.length >= 9000);
+  const parts = e.ctx.Telegram_split(text);
+  assert.equal(parts.length, 3);
+  assert.ok(parts.every((p) => p.length <= 4000));
+  assert.equal(parts.join('\n'), text);
+  assert.deepEqual([...e.ctx.Telegram_split('x'.repeat(9000))].map((p) => p.length), [4000, 4000, 1000]);
+  assert.equal(e.ctx.Telegram_escapeHtml('<b>&</b>'), '&lt;b&gt;&amp;&lt;/b&gt;');
+});
+
+test('tick: handles our chat, ignores and logs others, advances TG_OFFSET, sends the reply', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  e.state.updates.push(e.msg('/help@bilgewatermarket_bot'), e.msg('/help', '-999'));
+  const r = e.ctx.tick();
+  assert.equal(r.handled, 1);
+  assert.equal(r.ignored, 1);
+  assert.equal(e.props.TG_OFFSET, String(e.state.updates[1].update_id + 1));
+  assert.equal(e.sent.length, 1);
+  assert.match(e.sent[0].text, /Riftbound price bot/);
+  assert.equal(e.sent[0].parse_mode, 'HTML');
+  assert.ok(e.rows('log').some((row) => /ignored update \d+ from another chat/.test(row[3])));
+  // Next tick asks from the new offset and gets nothing.
+  e.ctx.tick();
+  assert.equal(e.sent.length, 1);
+});
+
+test('outbox: 30 messages go out over several flushes, 3.1 s apart, never more than 20 a minute', () => {
+  const e = env();
+  for (let i = 0; i < 30; i++) e.ctx.Outbox.enqueue(CHAT, `msg ${i}`);
+  let clock = Date.now();
+  const times = [];
+  e.ctx.Utilities.sleep = (ms) => { clock += ms; };
+  const real = e.ctx.tg;
+  e.ctx.tg = (m, p) => { times.push(clock); return real(m, p); };
+  let flushes = 0;
+  while (e.sent.length < 30 && flushes < 20) { e.ctx.Outbox.flush(20000, () => clock); clock += 60000; flushes += 1; }
+  assert.equal(e.sent.length, 30);
+  assert.ok(flushes >= 5, `took ${flushes} flushes`);
+  for (let i = 1; i < times.length; i++) if (times[i] - times[i - 1] < 60000) assert.ok(times[i] - times[i - 1] >= 3100);
+  assert.deepEqual(e.sent.map((m) => m.text), Array.from({ length: 30 }, (_, i) => `msg ${i}`));
+});
+
+test('outbox: retryAfter 40 s delays the row, a later flush sends it', () => {
+  const e = env();
+  e.ctx.Outbox.enqueue(CHAT, 'hello');
+  e.state.replies.sendMessage = [{ code: 429, body: { ok: false, error_code: 429, description: 'Too Many Requests', parameters: { retry_after: 40 } } }];
+  let clock = Date.now();
+  e.ctx.Utilities.sleep = (ms) => { clock += ms; };
+  assert.equal(e.ctx.Outbox.flush(20000, () => clock).stoppedFor, 'retryAfter');
+  assert.equal(e.sent.length, 0);
+  clock += 20000;
+  assert.equal(e.ctx.Outbox.flush(20000, () => clock).sent, 0, 'still waiting');
+  clock += 21000;
+  assert.equal(e.ctx.Outbox.flush(20000, () => clock).sent, 1);
+  assert.equal(e.sent[0].text, 'hello');
+});
+
+test('outbox: retryable errors retry 5 times, 403 blocks, migration updates the chat ID', () => {
+  const e = env();
+  e.ctx.Outbox.enqueue(CHAT, 'a');
+  e.state.replies.sendMessage = Array.from({ length: 5 }, () => ({ code: 502, body: { ok: false, error_code: 502, description: 'Bad Gateway' } }));
+  let clock = Date.now();
+  e.ctx.Utilities.sleep = (ms) => { clock += ms; };
+  for (let i = 0; i < 5; i++) { e.ctx.Outbox.flush(20000, () => clock); clock += 61000; }
+  assert.equal(e.rows('outbox')[0][7], 'failed');
+  assert.equal(e.rows('outbox')[0][6], '5');
+
+  e.ctx.Outbox.enqueue(CHAT, 'b');
+  e.state.replies.sendMessage = [{ code: 400, body: { ok: false, error_code: 400, description: 'group chat was upgraded', parameters: { migrate_to_chat_id: -100777 } } }];
+  e.ctx.Outbox.flush(20000, () => clock);
+  assert.equal(e.props.TELEGRAM_CHAT_ID, '-100777');
+  assert.equal(e.sent.at(-1).chat_id, -100777);
+
+  e.ctx.Outbox.enqueue(CHAT, 'c');
+  e.state.replies.sendMessage = [{ code: 403, body: { ok: false, error_code: 403, description: 'Forbidden: bot was kicked' } }];
+  assert.equal(e.ctx.Outbox.flush(20000, () => clock).stoppedFor, 'blocked');
+  assert.equal(e.props.BOT_BLOCKED, '1');
+  const before = e.tgCalls.length;
+  assert.equal(e.ctx.Outbox.flush(20000, () => clock).stoppedFor, 'blocked');
+  assert.equal(e.tgCalls.length, before, 'no send loop while blocked');
+  assert.ok(e.rows('log').some((r) => /403/.test(r[3])));
+  assert.ok(!JSON.stringify(e.rows('log')).includes(TOKEN));
+});
+
+test('no data yet', () => {
+  const e = env();
+  e.handle(e.msg('/search riven'));
+  e.flushAll();
+  assert.match(e.sent[0].text, /No price data yet/);
+});
+
+test('search, add buttons, already on list, forged id, remove, list, alert', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  const before = { snap: e.props.SNAPSHOT_FILE_ID, idx: e.props.INDEX_FILE_ID, latest: e.rows('latest').length, history: e.rows('history').length };
+
+  e.handle(e.msg('/search irelia blade'));
+  e.flushAll();
+  const search = e.sent.at(-1);
+  assert.match(search.text, /<b>Irelia, Blade Dancer<\/b> · RAD · 195\/221 · Rare/);
+  assert.match(search.text, /Normal \$3\.10 · Foil \$10\.00/);
+  const buttons = search.reply_markup.inline_keyboard[0];
+  assert.deepEqual(buttons.map((b) => [b.text, b.callback_data]), [['1 + Normal', 'a:700001:N'], ['1 + Foil', 'a:700001:F']]);
+  for (const row of search.reply_markup.inline_keyboard) for (const b of row) assert.ok(Buffer.byteLength(b.callback_data) <= 64);
+
+  e.handle(e.press('a:700001:F', search.reply_markup));
+  const answers = () => e.tgCalls.filter((c) => c.method === 'answerCallbackQuery').map((c) => c.payload.text);
+  assert.deepEqual(answers(), ['Added']);
+  const edit = e.tgCalls.find((c) => c.method === 'editMessageReplyMarkup');
+  assert.deepEqual(edit.payload.reply_markup.inline_keyboard[0].map((b) => b.text), ['1 + Normal', '1 ✓ Foil']);
+  assert.equal(e.rows('watchlist').length, 1);
+  assert.deepEqual(e.rows('watchlist')[0].slice(0, 2).concat(e.rows('watchlist')[0].slice(4)), [700001, 'Foil', 10, 10, 'active']);
+  assert.match(e.rows('watchlist')[0][2], /Dom \(7\)/);
+
+  e.handle(e.press('a:700001:F'));
+  assert.equal(answers().at(-1), 'Already on the list');
+  e.handle(e.press('a:999999:F'));
+  assert.equal(answers().at(-1), 'Not in the current data');
+  e.handle(e.press('a:724654:N'));
+  assert.equal(answers().at(-1), 'Not in the current data', 'Riven Signature has no Normal price');
+  e.handle(e.press('x:1:F'));
+  assert.equal(answers().at(-1), 'Unknown button');
+  assert.equal(e.rows('watchlist').length, 1);
+
+  e.handle(e.msg('/add RAD 173*'));
+  e.flushAll();
+  const add = e.sent.at(-1);
+  assert.match(add.text, /Riven, The Exile \(Signature\)/);
+  e.handle(e.press(add.reply_markup.inline_keyboard[0][0].callback_data, add.reply_markup));
+  assert.equal(answers().at(-1), 'Added');
+  assert.equal(e.rows('watchlist').length, 2);
+
+  e.handle(e.msg('/remove'));
+  e.flushAll();
+  const rem = e.sent.at(-1);
+  assert.equal(rem.reply_markup.inline_keyboard.length, 2);
+  assert.equal(rem.reply_markup.inline_keyboard[0][0].text, '1 − Foil');
+  e.handle(e.press(rem.reply_markup.inline_keyboard[0][0].callback_data, rem.reply_markup));
+  assert.equal(answers().at(-1), 'Removed');
+  assert.equal(e.rows('watchlist').length, 1);
+  assert.equal(e.tgCalls.filter((c) => c.method === 'editMessageReplyMarkup').at(-1).payload.reply_markup.inline_keyboard.length, 1);
+
+  e.handle(e.msg('/list'));
+  e.flushAll();
+  assert.match(e.sent.at(-1).text, /Riven, The Exile \(Signature\).*Foil\n    \$997\.51 \(0\.0% since added at \$997\.51\)/s);
+
+  e.handle(e.msg('/alert 12'));
+  e.handle(e.msg('/alert 0'));
+  e.handle(e.msg('/alert abc'));
+  e.handle(e.msg('/alert'));
+  e.handle(e.msg('/nope'));
+  e.handle(e.msg('/search'));
+  e.flushAll();
+  assert.equal(e.props.ALERT_PCT, '12');
+  const last = e.sent.slice(-6).map((m) => m.text);
+  assert.match(last[0], /set to 12%/);
+  assert.match(last[1], /from 1 to 100/);
+  assert.match(last[2], /from 1 to 100/);
+  assert.match(last[3], /threshold is 12%/);
+  assert.match(last[4], /Unknown command \/nope/);
+  assert.match(last[5], /Usage: \/search/);
+
+  e.handle(e.msg('/price riven'));
+  e.flushAll();
+  assert.doesNotMatch(JSON.stringify(e.sent.at(-1).reply_markup || null), /inline_keyboard/);
+
+  assert.deepEqual({ snap: e.props.SNAPSHOT_FILE_ID, idx: e.props.INDEX_FILE_ID, latest: e.rows('latest').length, history: e.rows('history').length }, before);
+  assert.ok(e.sent.every((m) => m.text.length < 4096));
+});
+
+test('alerts: 6% gives a line, 4% none; lastAlertPrice moves; missing once; back; duplicate stamp', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test');
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[724654], 'Foil', 'test');
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Normal', 'test');
+  const alerts = () => e.rows('outbox').filter((r) => /price alerts/.test(r[3])).map((r) => r[3]);
+
+  // Irelia Foil +6%, Riven Foil +4%, Irelia Normal −20%.
+  let r = e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.6); price(s, 724654, 'Foil', 997.51 * 1.04); price(s, 700001, 'Normal', 2.48); }));
+  assert.equal(r.alertsQueued, 1);
+  let text = alerts()[0];
+  assert.match(text, /<b>Riftbound price alerts<\/b> · 10 Dec 2026/);
+  assert.match(text, /▼ <b>Irelia, Blade Dancer<\/b> · RAD · 195\/221 · Normal\n   \$3\.10 → \$2\.48 \(−20\.0%\)\n▲ <b>Irelia, Blade Dancer<\/b> · RAD · 195\/221 · Foil\n   \$10\.00 → \$10\.60 \(\+6\.0%\)/);
+  assert.doesNotMatch(text, /Riven/);
+  const wl = e.ctx.Watchlist.read();
+  assert.equal(wl.find((w) => w.productId === 700001 && w.finish === 'Foil').lastAlertPrice, 10.6);
+  assert.equal(wl.find((w) => w.productId === 724654).lastAlertPrice, 997.51, 'no alert, unchanged');
+
+  // Same prices next day: no line. Duplicate stamp: nothing at all.
+  assert.equal(e.ingest(snapshot('2026-12-10T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.6); price(s, 724654, 'Foil', 997.51 * 1.04); price(s, 700001, 'Normal', 2.48); })).alertsQueued, 0);
+  assert.equal(e.ingest(snapshot('2026-12-10T20:00:00+0000')).duplicate, true);
+  assert.equal(alerts().length, 1);
+
+  // Riven removed: listed once, status missing; not again next day; back the day after.
+  const noRiven = (st) => snapshot(st, (s) => { s.products = s.products.filter((p) => p.productId !== 724654); price(s, 700001, 'Foil', 10.6); price(s, 700001, 'Normal', 2.48); });
+  assert.equal(e.ingest(noRiven('2026-12-11T20:00:00+0000')).alertsQueued, 1);
+  assert.match(alerts().at(-1), /Not in today's data: Riven, The Exile \(Signature\) · Foil/);
+  assert.equal(e.ctx.Watchlist.read().find((w) => w.productId === 724654).status, 'missing');
+  assert.equal(e.ingest(noRiven('2026-12-12T20:00:00+0000')).alertsQueued, 0);
+  e.handle(e.msg('/list'));
+  e.flushAll();
+  assert.match(e.sent.at(-1).text, /not in current data/);
+  const back = e.ingest(snapshot('2026-12-13T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.6); price(s, 700001, 'Normal', 2.48); price(s, 724654, 'Foil', 1037.41); }));
+  assert.equal(back.alertsQueued, 1);
+  assert.match(alerts().at(-1), /Back in the data: Riven, The Exile \(Signature\) · Foil/);
+  assert.equal(e.ctx.Watchlist.read().find((w) => w.productId === 724654).status, 'active');
+});
+
+test('an exception inside alerts still completes the ingest', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test');
+  const r = e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => price(s, 700001, 'Foil', 20)), { _testFailAlerts: true });
+  assert.equal(r.ok, true);
+  assert.equal(r.alertsQueued, 0);
+  assert.equal(e.props.LAST_STAMP, '2026-12-09T20:00:00+0000');
+  assert.ok(e.rows('log').some((row) => /alerts failed, ingest continues/.test(row[3])));
+});
+
+test('index cache: chunks under 100 KB keyed by stamp, Drive read only once', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-09T20:00:00+0000'));
+  e.ctx.BotData.memo_ = null;
+  e.ctx.BotData.index();
+  e.ctx.BotData.memo_ = null;
+  e.ctx.BotData.index();
+  const reads = e.ctx.UrlFetchApp.calls.filter((c) => /alt=media/.test(c.url)).length;
+  assert.equal(reads, 1);
+});
