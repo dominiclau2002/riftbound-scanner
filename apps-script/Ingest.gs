@@ -167,20 +167,24 @@ var Ingest = {
       return { ok: true, duplicate: true, stamp: req.stamp };
     }
 
-    // Names of watched cards from the current (old) index, for "Not in today's data" lines.
-    // Read before step 4 replaces INDEX_FILE_ID.
+    // The current (old) index, read before step 4 replaces INDEX_FILE_ID: names of watched cards
+    // for "Not in today's data" lines, and the previous day's prices for /daily (spec 15).
     var oldNames = {};
+    var oldIndex = null;
     try {
-      var watched = Watchlist.read();
-      var oldIndex = watched.length ? BotData.index() : null;
-      if (oldIndex) watched.forEach(function (w) { if (oldIndex.byId[w.productId]) oldNames[w.productId] = oldIndex.byId[w.productId].name; });
+      oldIndex = BotData.index();
     } catch (e) {
-      Log.warn('ingest', 'old index not readable for alert names: ' + (e && e.message));
+      Log.warn('ingest', 'old index not readable, no previous prices or alert names: ' + (e && e.message));
+    }
+    try {
+      if (oldIndex) Watchlist.read().forEach(function (w) { if (oldIndex.byId[w.productId]) oldNames[w.productId] = oldIndex.byId[w.productId].name; });
+    } catch (e) {
+      Log.warn('ingest', 'watchlist not readable for alert names: ' + (e && e.message));
     }
 
-    // 4. Drive: snapshot (4.1-4.3), then the search index (4.4, stage 07).
+    // 4. Drive: snapshot (4.1-4.3), then the search index (4.4, stage 07; pp from oldIndex, stage 15).
     Ingest.writeSnapshotFiles_(text, req.stamp);
-    Ingest.writeIndexFile_(Search_buildIndex(snap), req.stamp);
+    Ingest.writeIndexFile_(Search_buildIndex(snap, oldIndex), req.stamp);
     Ingest.maybeFail_(req, 'drive');
 
     // 5. latest tab.

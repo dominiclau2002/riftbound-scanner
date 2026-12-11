@@ -89,11 +89,13 @@ var Tick = {
 
   // Telegram's "/" menu. Registered once per COMMANDS_VERSION; resetAll() clears the property,
   // so a fresh install registers again on its first tick.
-  COMMANDS_VERSION: '1',
+  COMMANDS_VERSION: '2',
   COMMANDS: [
     { command: 'search', description: 'Find cards, tap + to watch' },
     { command: 'add', description: 'Same as /search' },
     { command: 'list', description: 'Watched cards and price change' },
+    { command: 'daily', description: "Today's price change, highest first" },
+    { command: 'alerts', description: 'Alert prices for each watched card' },
     { command: 'remove', description: 'Stop watching a card' },
     { command: 'price', description: 'Prices of the top 3 matches' },
     { command: 'alert', description: 'Show or set the alert threshold (%)' },

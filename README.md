@@ -63,6 +63,8 @@ You need Node 22+, a Google account, a Telegram account and a GitHub account.
 | `/remove [query]` | Watched cards with a `−` button each |
 | `/list` | Watched cards, current price, change since added |
 | `/price <query>` | Prices of the top 3 matches |
+| `/daily` | Watched cards ranked by price change since the previous daily sync, highest first |
+| `/alerts` | Alert prices for each watched card: reference, trigger prices, on or off |
 | `/alert [percent]` | Show or set the alert threshold (1 to 100, default 5) |
 | `/help` | Commands and filter words |
 

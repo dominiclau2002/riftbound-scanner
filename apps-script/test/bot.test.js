@@ -8,7 +8,7 @@ import {
 import { buildSnapshot } from '../../sync/snapshot.js';
 
 const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs',
-  'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs', 'Images.gs'];
+  'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs', 'Images.gs', 'Daily.gs'];
 const SECRET = 'f'.repeat(64);
 const TOKEN = '123:ABCtoken';
 const CHAT = '-1001';
@@ -82,7 +82,7 @@ test('tick: handles our chat, ignores and logs others, advances TG_OFFSET, sends
   const reg = e.tgCalls.filter((c) => c.method === 'setMyCommands');
   assert.deepEqual(reg.map((c) => c.payload.scope.type), ['default', 'all_group_chats']);
   assert.ok(reg[0].payload.commands.some((c) => c.command === 'search'));
-  assert.equal(e.props.BOT_COMMANDS_VERSION, '1');
+  assert.equal(e.props.BOT_COMMANDS_VERSION, '2');
   assert.equal(r.ignored, 1);
   assert.equal(e.props.TG_OFFSET, String(e.state.updates[1].update_id + 1));
   assert.equal(e.sent.length, 1);
@@ -571,4 +571,112 @@ test('price source line: once, above the limit line, only when prices are shown'
   const r = e.ingest(snapshot('2026-12-10T20:00:00+0000', (s) => price(s, 700001, 'Foil', 20)));
   assert.equal(r.alertsQueued, 1);
   assert.match(e.rows('outbox').at(-1)[3], /Threshold 5%\. \/list for all watched cards\.\nPrices from <a href="[^"]+">TCGplayer<\/a>$/);
+});
+
+test('spec 15: index carries the previous day prices; day one has none', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  let idx = e.ctx.BotData.index();
+  assert.equal(idx.prevStamp, null);
+  assert.deepEqual({ ...idx.byId[700001].pp }, {});
+  e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 12); }));
+  idx = e.ctx.BotData.index();
+  assert.equal(idx.stamp, '2026-12-09T20:00:00+0000');
+  assert.equal(idx.prevStamp, '2026-12-08T20:00:00+0000');
+  assert.deepEqual({ ...idx.byId[700001].pp }, { Normal: 3.1, Foil: 10 });
+  assert.deepEqual({ ...idx.byId[700001].px }, { Normal: 3.1, Foil: 12 });
+});
+
+test('spec 15: a retry after a failed ingest keeps the real previous day', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  const day2 = snapshot('2026-12-09T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 12); });
+  assert.equal(e.ingest(day2, { _testFailAfter: 'drive' }).ok, false);
+  // The failed attempt left a day-2 index behind. Drop caches so the retry reads that file.
+  e.ctx.BotData.memo_ = null;
+  e.ctx.CacheService.getScriptCache().put('idx:2026-12-08T20:00:00+0000:n', '0');
+  assert.equal(e.ingest(day2).ok, true);
+  const idx = e.ctx.BotData.index();
+  assert.equal(idx.prevStamp, '2026-12-08T20:00:00+0000');
+  assert.deepEqual({ ...idx.byId[700001].pp }, { Normal: 3.1, Foil: 10 });
+});
+
+test('spec 15: Daily_rank orders by change, highest first; new and missing rows last', () => {
+  const e = env();
+  const card = (id, name, px, pp) => ({ id, name, disp: 'X · ' + id, rarity: 'Rare', px, pp });
+  const index = { byId: {
+    1: card(1, 'Ahri', { Normal: 1 }, { Normal: 1 }),
+    2: card(2, 'Braum', { Foil: 4.59 }, { Foil: 4.12 }),
+    3: card(3, 'Caitlyn', { Normal: 2.7 }, { Normal: 3.1 }),
+    4: card(4, 'Darius', { Normal: 5 }, {}),
+    5: card(5, 'Ezreal', { Normal: 5 }, { Normal: 5 }),
+  } };
+  const row = (productId, finish, status = 'active') => ({ productId, finish, status, lastAlertPrice: 4 });
+  const r = e.ctx.Daily_rank([row(3, 'Normal'), row(1, 'Normal'), row(4, 'Normal'), row(2, 'Foil'), row(5, 'Normal', 'missing'), row(9, 'Foil')], index);
+  assert.deepEqual([...r.moves.map((m) => m.name)], ['Braum', 'Ahri', 'Caitlyn']);
+  assert.deepEqual([...r.fresh.map((m) => m.name)], ['Darius']);
+  assert.deepEqual([...r.gone.map((m) => m.name)], ['Ezreal', 'Product 9']);
+  const text = e.ctx.Daily_format(r, '10 Dec 2026', '9 Dec 2026');
+  assert.match(text, /^<b>Daily change<\/b> · 10 Dec 2026 vs 9 Dec 2026\n-{30}\n1\. 📈 <b>Braum<\/b>.* · Foil\n    \$4\.12 → \$4\.59 \(\+11\.4%\)\n-{30}\n2\. ➖ <b>Ahri<\/b>.*\n    \$1\.00 → \$1\.00 \(0\.0%\)\n-{30}\n3\. 📉 <b>Caitlyn<\/b>.*\n    \$3\.10 → \$2\.70 \(−12\.9%\)/);
+  assert.match(text, /\n-{30}\nNew today: Darius · Normal \$5\.00\nNot in current data: Ezreal · Normal; Product 9 · Foil$/);
+  assert.match(e.ctx.Daily_format(e.ctx.Daily_rank([row(4, 'Normal')], index), '10 Dec 2026', null), /No previous day yet/);
+});
+
+test('spec 15: AlertsView shows trigger prices, off rows, and orders by distance moved', () => {
+  const e = env();
+  const index = { byId: {
+    1: { id: 1, name: 'Ahri', disp: 'X · 1', rarity: 'Rare', px: { Normal: 41 } },
+    2: { id: 2, name: 'Braum', disp: 'X · 2', rarity: 'Rare', px: { Foil: 39 } },
+  } };
+  const v = e.ctx.AlertsView_rows([
+    { productId: 1, finish: 'Normal', status: 'active', lastAlertPrice: 40 },
+    { productId: 2, finish: 'Foil', status: 'active', lastAlertPrice: 42 },
+    { productId: 3, finish: 'Foil', status: 'missing', lastAlertPrice: 5 },
+    { productId: 1, finish: 'Foil', status: 'active', lastAlertPrice: 40 },
+  ], index, 5);
+  assert.deepEqual([...v.on.map((a) => a.name)], ['Braum', 'Ahri']);
+  assert.deepEqual([...v.off.map((a) => a.name)], ['Ahri', 'Product 3']);
+  const text = e.ctx.AlertsView_format(v, 5);
+  assert.match(text, /^<b>Active alerts<\/b> · threshold 5%\n-{30}\n1\. 🔔 <b>Braum<\/b>/);
+  assert.match(text, /2\. 🔔 <b>Ahri<\/b>.* · Normal\n    Alerts at ≥ \$42\.00 or ≤ \$38\.00 · ref \$40\.00\n    Now \$41\.00 \(\+2\.5%\)/);
+  assert.match(text, /🔕 Product 3 · Foil\n    Off · not in current data/);
+  assert.match(text, /2 on, 2 off\. Checked once a day after the sync\./);
+});
+
+test('spec 15: /daily and /alerts in the chat, per-chat threshold, nothing written', () => {
+  const e = env();
+  e.props.TELEGRAM_CHAT_IDS = OTHER;
+  e.handle(e.msg('/daily'));
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  e.handle(e.msg('/alerts'));
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test', CHAT);
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Normal', 'test', CHAT);
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[724654], 'Foil', 'test', OTHER);
+  e.handle(e.msg('/daily'));
+  e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 10.3); price(s, 700001, 'Normal', 2.9); price(s, 724654, 'Foil', 1000); }));
+  e.handle({ update_id: 3, message: { message_id: 3, chat: { id: Number(OTHER) }, from: { id: 7 }, text: '/alert 10' } });
+  const before = { wl: JSON.stringify(e.rows('watchlist')), snap: e.props.SNAPSHOT_FILE_ID, idx: e.props.INDEX_FILE_ID,
+    latest: e.rows('latest').length, history: e.rows('history').length };
+  e.handle(e.msg('/daily'));
+  e.handle(e.msg('/alerts'));
+  e.handle({ update_id: 4, message: { message_id: 4, chat: { id: Number(OTHER) }, from: { id: 7 }, text: '/alerts' } });
+  e.handle(e.msg('/help'));
+  e.flushAll();
+  const t = e.sent.map((m) => m.text).filter((x) => !/price alerts/.test(x) && !/Alert threshold set/.test(x));
+  assert.match(t[0], /No price data yet/);
+  assert.match(t[1], /watchlist is empty/);
+  assert.match(t[2], /Daily change<\/b> · 9 Dec 2026\n-{30}\nNo previous day yet/);
+  const daily = t.at(-4);
+  assert.match(daily, /<b>Daily change<\/b> · 10 Dec 2026 vs 9 Dec 2026/);
+  assert.match(daily, /1\. 📈 <b>Irelia, Blade Dancer<\/b>.* · Foil\n    \$10\.00 → \$10\.30 \(\+3\.0%\)\n-{30}\n2\. 📉 .* · Normal\n    \$3\.10 → \$2\.90 \(−6\.5%\)/);
+  assert.doesNotMatch(daily, /Riven/);
+  assert.match(daily, /Prices from <a /);
+  assert.match(t.at(-3), /threshold 5%/);
+  assert.match(t.at(-3), /Foil\n    Alerts at ≥ \$10\.50 or ≤ \$9\.50 · ref \$10\.00\n    Now \$10\.30 \(\+3\.0%\)/);
+  assert.match(t.at(-3), /Normal\n    Alerts at ≥ \$3\.04 or ≤ \$2\.75 · ref \$2\.90/, 'ref moved to the alerted price');
+  assert.match(t.at(-2), /threshold 10%\n-{30}\n1\. 🔔 <b>Riven/);
+  assert.match(t.at(-1), /\/daily today's price change, highest first\n\/alerts alert prices for each watched card/);
+  assert.deepEqual({ wl: JSON.stringify(e.rows('watchlist')), snap: e.props.SNAPSHOT_FILE_ID, idx: e.props.INDEX_FILE_ID,
+    latest: e.rows('latest').length, history: e.rows('history').length }, before);
+  assert.ok(e.sent.every((m) => m.text.length < 4096));
 });

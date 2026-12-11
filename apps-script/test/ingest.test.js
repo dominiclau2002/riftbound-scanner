@@ -7,7 +7,7 @@ import {
 } from './harness.js';
 import { buildSnapshot, validateSnapshot } from '../../sync/snapshot.js';
 
-const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs', 'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs', 'Images.gs'];
+const FILES = ['Config.gs', 'Log.gs', 'Lock.gs', 'Setup.gs', 'Tick.gs', 'Views.gs', 'Ingest.gs', 'Search.gs', 'Telegram.gs', 'Watchlist.gs', 'Commands.gs', 'Alerts.gs', 'Images.gs', 'Daily.gs'];
 const SECRET = 'f'.repeat(64);
 const SECRETS = { INGEST_SECRET: SECRET, TELEGRAM_BOT_TOKEN: '1:tok', TELEGRAM_CHAT_ID: '-100' };
 const fixture = JSON.parse(readFileSync(new URL('../../sync/test/fixtures/riven-seraphine.json', import.meta.url), 'utf8'));

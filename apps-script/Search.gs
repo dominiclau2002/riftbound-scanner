@@ -29,7 +29,14 @@ function Search_types_(cardType) {
   return out;
 }
 
-function Search_buildIndex(snapshot) {
+// prevIndex (optional, spec 15): the index that was live before this ingest. Its px becomes this
+// index's pp (previous day's market price). A leftover index with this same stamp (retry after a
+// failed ingest) passes its own pp and prevStamp on, so a day is never compared with itself.
+function Search_buildIndex(snapshot, prevIndex) {
+  var sameDay = !!(prevIndex && prevIndex.stamp === snapshot.stamp);
+  var prevById = {};
+  ((prevIndex && prevIndex.cards) || []).forEach(function (c) { prevById[c.id] = sameDay ? (c.pp || {}) : (c.px || {}); });
+  var prevStamp = !prevIndex ? null : sameDay ? (prevIndex.prevStamp || null) : (prevIndex.stamp || null);
   var sets = {};
   var cards = [];
   (snapshot.products || []).forEach(function (p) {
@@ -47,6 +54,9 @@ function Search_buildIndex(snapshot) {
       px[f] = m;
       return true;
     }).sort(function (a, b) { return (a === 'Normal' ? 0 : 1) - (b === 'Normal' ? 0 : 1); });
+    var pp = {};
+    var old = prevById[p.productId] || {};
+    Object.keys(old).forEach(function (f) { if (typeof old[f] === 'number' && isFinite(old[f])) pp[f] = old[f]; });
     cards.push({
       id: p.productId,
       name: p.name,
@@ -68,10 +78,11 @@ function Search_buildIndex(snapshot) {
       vc: p.variantClass,
       fin: fin,
       px: px,
+      pp: pp,
       toks: Object.keys(toks),
     });
   });
-  return { v: SEARCH_INDEX_VERSION, stamp: snapshot.stamp, sets: Object.keys(sets).sort(), cards: cards };
+  return { v: SEARCH_INDEX_VERSION, stamp: snapshot.stamp, prevStamp: prevStamp, sets: Object.keys(sets).sort(), cards: cards };
 }
 
 // --- Vocabulary (glossary). Every filter is { key, value } with value normalized.

@@ -138,6 +138,7 @@ apps-script/
   Telegram.gs  Tick.gs               (stage 08)
   Commands.gs  Watchlist.gs          (stage 09)
   Alerts.gs                          (stage 10)
+  Daily.gs                           (stage 15: /daily, /alerts)
   test/           Node tests that load pure .gs files with node:vm
 .github/workflows/sync.yml           (stage 06)
 ```
@@ -164,6 +165,7 @@ apps-script/
 | 12 | `12-relay-and-reply-ux.md` | Cloudflare relay for instant replies, reply formatting |
 | 13 | `13-card-images.md` | Card art in the bot and chart tab |
 | 14 | `14-multi-chat.md` | Chat allowlist with per-chat watchlists and alerts |
+| 15 | `15-daily-change-and-alerts-view.md` | `/daily` change since the previous sync, `/alerts` view |
 
 ## Conventions
 

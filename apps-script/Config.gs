@@ -8,7 +8,7 @@ var Config = {
   REDACT_KEYS: ['INGEST_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'RELAY_SECRET', 'TELEGRAM_CHAT_IDS'],
   SCHEMA_VERSION: 1,
   // Bump with every web app deployment, so a stale deployment is easy to spot (doGet, status).
-  CODE_VERSION: '2026-12-10.14',
+  CODE_VERSION: '2026-12-11.1',
   UNPRICED_LIMIT: 0.10,
   // Card images (spec 13). Off: the image site's bot challenge refuses Apps Script (HTTP 403).
   // The code stays; set true to turn the 🖼 button, /price photo and chart image back on.

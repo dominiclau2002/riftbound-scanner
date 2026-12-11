@@ -19,6 +19,8 @@ var Commands = {
       case 'list': return Commands.list_(reply, chatId);
       case 'price': return Commands.price_(arg, reply, chatId);
       case 'alert': return Commands.alert_(arg, reply, chatId);
+      case 'alerts': return Daily.alerts(reply, chatId);
+      case 'daily': return Daily.daily(reply, chatId);
       case 'help': case 'start': return reply(Commands.helpText());
       default: return reply('Unknown command /' + Telegram_escapeHtml(cmd) + '. Send /help for the list.');
     }
@@ -169,7 +171,7 @@ var Commands = {
   },
 
   alert_: function (arg, reply, chatId) {
-    if (!arg) return reply('Alert threshold is ' + Config.alertPct(chatId) + '%. Change it with /alert 10');
+    if (!arg) return reply('Alert threshold is ' + Config.alertPct(chatId) + '%. Change it with /alert 10. /alerts shows each card.');
     if (!/^\d+(\.\d+)?$/.test(arg) || Number(arg) < 1 || Number(arg) > 100) {
       return reply('Give a percent from 1 to 100, for example /alert 10');
     }
@@ -185,6 +187,8 @@ var Commands = {
       '/add &lt;query&gt; same as /search',
       '/remove [query] stop watching',
       '/list watched cards and price change',
+      "/daily today's price change, highest first",
+      '/alerts alert prices for each watched card',
       '/price &lt;query&gt; prices of the top 3 matches',
       '/alert [percent] show or set the alert threshold',
       Commands.DIVIDER,
