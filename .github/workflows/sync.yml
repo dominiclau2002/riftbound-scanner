@@ -1,5 +1,8 @@
 name: sync
 on:
+  # Main trigger: the relay Worker's Cron Trigger calls workflow_dispatch at these times (spec 16),
+  # because GitHub's schedule is often late or dropped. This schedule stays as a fallback; a late
+  # run after the Worker's run prints "no new data" (1 TCGCSV request).
   schedule:
     - cron: "23 20 * * *"   # 04:23 SGT, after the TCGCSV update at about 20:00 UTC
     - cron: "23 21 * * *"   # backup

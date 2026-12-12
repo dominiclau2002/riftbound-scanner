@@ -570,7 +570,7 @@ test('price source line: once, above the limit line, only when prices are shown'
   assert.doesNotMatch(e.sent.at(-1).text, /Prices from/);
   const r = e.ingest(snapshot('2026-12-10T20:00:00+0000', (s) => price(s, 700001, 'Foil', 20)));
   assert.equal(r.alertsQueued, 1);
-  assert.match(e.rows('outbox').at(-1)[3], /Threshold 5%\. \/list for all watched cards\.\nPrices from <a href="[^"]+">TCGplayer<\/a>$/);
+  assert.match(e.rows('outbox').findLast((row) => /price alerts/.test(row[3]))[3], /Threshold 5%\. \/list for all watched cards\.\nPrices from <a href="[^"]+">TCGplayer<\/a>$/);
 });
 
 test('spec 15: index carries the previous day prices; day one has none', () => {
@@ -662,7 +662,7 @@ test('spec 15: /daily and /alerts in the chat, per-chat threshold, nothing writt
   e.handle({ update_id: 4, message: { message_id: 4, chat: { id: Number(OTHER) }, from: { id: 7 }, text: '/alerts' } });
   e.handle(e.msg('/help'));
   e.flushAll();
-  const t = e.sent.map((m) => m.text).filter((x) => !/price alerts/.test(x) && !/Alert threshold set/.test(x));
+  const t = e.sent.map((m) => m.text).filter((x) => !/price alerts/.test(x) && !/Alert threshold set/.test(x) && !/\/daily any time/.test(x));
   assert.match(t[0], /No price data yet/);
   assert.match(t[1], /watchlist is empty/);
   assert.match(t[2], /Daily change<\/b> · 9 Dec 2026\n-{30}\nNo previous day yet/);
@@ -679,4 +679,57 @@ test('spec 15: /daily and /alerts in the chat, per-chat threshold, nothing writt
   assert.deepEqual({ wl: JSON.stringify(e.rows('watchlist')), snap: e.props.SNAPSHOT_FILE_ID, idx: e.props.INDEX_FILE_ID,
     latest: e.rows('latest').length, history: e.rows('history').length }, before);
   assert.ok(e.sent.every((m) => m.text.length < 4096));
+});
+
+// Spec 16: daily post at ingest.
+test('spec 16: one daily post per allowed chat with a watchlist, after the alert; none for other chats', () => {
+  const e = env();
+  const STRANGER = '-1007'; // not on the allowlist
+  e.props.TELEGRAM_CHAT_IDS = OTHER;
+  const first = e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  assert.equal(first.dailyQueued, 0, 'empty watchlist: nothing to post');
+  const card = (id) => e.ctx.BotData.index().byId[id];
+  e.ctx.Watchlist.add(card(700001), 'Foil', 'test', CHAT);
+  e.ctx.Watchlist.add(card(724654), 'Foil', 'test', OTHER);
+  e.ctx.Watchlist.add(card(724654), 'Foil', 'test', STRANGER);
+  const before = e.rows('outbox').length;
+
+  const r = e.ingest(snapshot('2026-12-09T20:00:00+0000', (s) => { price(s, 700001, 'Foil', 20); price(s, 724654, 'Foil', 1000); }));
+  assert.equal(r.alertsQueued, 1);
+  assert.equal(r.dailyQueued, 2);
+  const queued = e.rows('outbox').slice(before).map((row) => ({ chat: row[2], text: row[3] }));
+  assert.deepEqual(queued.map((q) => q.chat), [CHAT, CHAT, OTHER], 'alert first, then the daily post; nothing for the stranger');
+  assert.match(queued[0].text, /price alerts/);
+  assert.match(queued[1].text, /^<b>Daily change<\/b> · 10 Dec 2026 vs 9 Dec 2026\n-{30}\n1\. 📈 <b>Irelia, Blade Dancer<\/b>.* · Foil\n    \$10\.00 → \$20\.00 \(\+100\.0%\)/);
+  assert.match(queued[1].text, /-{30}\n\/daily any time · \/alerts for alert prices\nPrices from <a href="[^"]+">TCGplayer<\/a>$/);
+  assert.match(queued[2].text, /Riven, The Exile \(Signature\)<\/b>.* · Foil\n    \$997\.51 → \$1000\.00 \(\+0\.2%\)/);
+  assert.doesNotMatch(queued[2].text, /Irelia/, 'each chat sees only its own watchlist');
+  assert.ok(queued.every((q) => q.text.length < 4096));
+  assert.ok(e.rows('log').some((row) => /2 daily posts/.test(row[3])));
+
+  // Duplicate stamp: nothing queued at all.
+  const n = e.rows('outbox').length;
+  assert.equal(e.ingest(snapshot('2026-12-09T20:00:00+0000')).duplicate, true);
+  assert.equal(e.rows('outbox').length, n);
+});
+
+test('spec 16: no previous day, a failure inside the daily step, and the off switch', () => {
+  const e = env();
+  e.ingest(snapshot('2026-12-08T20:00:00+0000'));
+  e.ctx.Watchlist.add(e.ctx.BotData.index().byId[700001], 'Foil', 'test', CHAT);
+  // An index without a previous day posts nothing, even with a watchlist.
+  assert.equal(e.ctx.Daily.post({ stamp: '2026-12-08T20:00:00+0000', prevStamp: null, cards: [] }), 0);
+
+  const failed = e.ingest(snapshot('2026-12-09T20:00:00+0000'), { _testFailDaily: true });
+  assert.equal(failed.ok, true);
+  assert.equal(failed.dailyQueued, 0);
+  assert.equal(e.props.LAST_STAMP, '2026-12-09T20:00:00+0000', 'commit point still reached');
+  assert.ok(e.rows('log').some((row) => /daily post failed, ingest continues/.test(row[3])));
+
+  e.ctx.Config.DAILY_POST_ENABLED = false;
+  const off = e.ingest(snapshot('2026-12-10T20:00:00+0000'));
+  assert.equal(off.dailyQueued, 0);
+  assert.ok(!e.rows('outbox').some((row) => /Daily change/.test(row[3])));
+  e.ctx.Config.DAILY_POST_ENABLED = true;
+  assert.equal(e.ingest(snapshot('2026-12-11T20:00:00+0000')).dailyQueued, 1);
 });

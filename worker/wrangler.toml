@@ -2,4 +2,8 @@ name = "riftbound-relay"
 main = "relay.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
-# Secrets, set with `npx wrangler secret put <NAME>` (never written here): WEBAPP_URL, RELAY_SECRET
+# Secrets, set with `npx wrangler secret put <NAME>` (never written here): WEBAPP_URL, RELAY_SECRET, GH_DISPATCH_TOKEN
+
+# Spec 16: start the daily sync on time (UTC; 04:23, 05:23, 07:23 SGT). The later two are backups.
+[triggers]
+crons = ["23 20 * * *", "23 21 * * *", "23 23 * * *"]

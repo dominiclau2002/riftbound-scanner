@@ -116,12 +116,13 @@ export async function runSync({
         `| Products | ${res.products} |`,
         `| History rows | ${res.historyRows} |`,
         `| Alerts queued | ${res.alertsQueued} |`,
+        `| Daily posts queued | ${res.dailyQueued ?? 0} |`,
         `| TCGCSV requests | ${client.requestCount()} |`,
       ];
     if (res.duplicate) lines.push(`TCGCSV requests: ${client.requestCount()}`);
     summary(appendFile, env, lines);
     log(res.duplicate ? `duplicate: ${stamp}` :
-      `ingested ${res.stamp}: ${res.products} products, ${res.historyRows} history rows, ${res.alertsQueued} alerts queued`);
+      `ingested ${res.stamp}: ${res.products} products, ${res.historyRows} history rows, ${res.alertsQueued} alerts queued, ${res.dailyQueued ?? 0} daily posts queued`);
     log(`TCGCSV requests: ${client.requestCount()}`);
     return EXIT.OK;
   } catch (err) {

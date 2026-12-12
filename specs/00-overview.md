@@ -27,6 +27,7 @@ The group chat ID and the bot token are not written in this repo. They live only
 ## Architecture
 
 ```
+Cloudflare Worker cron (stage 16) -> workflow_dispatch
 GitHub Actions (sync.yml, daily)                    Apps Script (bound to the Google Sheet)
   sync/index.js                                       Web app doPost
    1. POST {action:"status"} ----------------------->   returns lastStamp
@@ -36,7 +37,8 @@ GitHub Actions (sync.yml, daily)                    Apps Script (bound to the Go
    5. build snapshot
    6. POST {action:"ingest", snapshot} ------------->   validate, save snapshot + index (Drive),
                                                          rebuild sheet views, append history,
-                                                         compute alerts -> outbox
+                                                         compute alerts -> outbox,
+                                                         daily post -> outbox (stage 16)
                                                       Time trigger tick() every minute
                                                          poll Telegram getUpdates
                                                          run commands (search, add, remove, list)
@@ -81,7 +83,8 @@ Why this split:
 | TCGCSV | Custom `User-Agent` such as `YourApplication/X.Y.Z`; at least 100 ms between requests; too many requests per second leads to a 10-minute throttle; more than 10,000 requests in 24 hours may lead to a ban | https://tcgcsv.com/docs |
 | Telegram | About 1 message per second per chat; 20 messages per minute in a group; 4,096 characters per message; `callback_data` up to 64 bytes; 429 responses carry `parameters.retry_after` | https://core.telegram.org/bots/faq, https://core.telegram.org/bots/api |
 | Apps Script (free account) | 6 minutes per execution; 90 minutes of trigger runtime per day; 20,000 URL fetches per day | https://developers.google.com/apps-script/guides/services/quotas |
-| GitHub Actions | Schedules run in UTC, minimum every 5 minutes, may be delayed or dropped under load; minutes rounded up per job | https://docs.github.com/en/actions |
+| GitHub Actions | Schedules run in UTC, minimum every 5 minutes, may be delayed or dropped under load (seen: dropped 2026-12-10, 11 h late 2026-12-12); minutes rounded up per job | https://docs.github.com/en/actions |
+| Cloudflare Workers (free) | Cron Triggers in UTC; the free plan caps how many an account may have (3 used here) | https://developers.cloudflare.com/workers/configuration/cron-triggers/ |
 
 ## Configuration
 
@@ -138,7 +141,11 @@ apps-script/
   Telegram.gs  Tick.gs               (stage 08)
   Commands.gs  Watchlist.gs          (stage 09)
   Alerts.gs                          (stage 10)
-  Daily.gs                           (stage 15: /daily, /alerts)
+  Daily.gs                           (stage 15: /daily, /alerts; stage 16: daily post)
+worker/
+  relay.js        Telegram relay (stage 12), sync cron trigger (stage 16)
+  wrangler.toml   Worker config and crons
+  deploy.sh       deploy and set Worker secrets from .env
   test/           Node tests that load pure .gs files with node:vm
 .github/workflows/sync.yml           (stage 06)
 ```
@@ -166,6 +173,7 @@ apps-script/
 | 13 | `13-card-images.md` | Card art in the bot and chart tab |
 | 14 | `14-multi-chat.md` | Chat allowlist with per-chat watchlists and alerts |
 | 15 | `15-daily-change-and-alerts-view.md` | `/daily` change since the previous sync, `/alerts` view |
+| 16 | `16-worker-trigger-and-daily-post.md` | Worker Cron Trigger starts the sync; `/daily` posted after each ingest |
 
 ## Conventions
 

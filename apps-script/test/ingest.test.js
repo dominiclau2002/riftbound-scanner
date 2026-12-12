@@ -85,7 +85,7 @@ test('ingest writes the Drive file, latest, history and LAST_STAMP', () => {
   const e = env();
   const snap = snapshot();
   const res = e.ingest(snap);
-  assert.deepEqual(res, { ok: true, stamp: snap.stamp, products: 4, historyRows: 4, alertsQueued: 0 });
+  assert.deepEqual(res, { ok: true, stamp: snap.stamp, products: 4, historyRows: 4, alertsQueued: 0, dailyQueued: 0 });
 
   assert.equal(e.props.LAST_STAMP, snap.stamp);
   const file = e.drive.files.find((f) => f.id === e.props.SNAPSHOT_FILE_ID);

@@ -52,7 +52,11 @@ You need Node 22+, a Google account, a Telegram account and a GitHub account.
    - Add `RELAY_SECRET=` (`openssl rand -hex 32`) and `WEBAPP_URL=` to `.env` (see `.env.example`).
    - `./worker/deploy.sh` logs in to Cloudflare (free account), deploys `worker/relay.js` and sets its two secrets from `.env`. It prints the `https://…workers.dev` URL.
    - Script Properties: `RELAY_SECRET` (same value) and `TELEGRAM_WEBHOOK_URL` (the Worker URL). Within a minute `tick` registers the webhook and stops polling. Remove `TELEGRAM_WEBHOOK_URL` to go back to polling.
-9. **First run.** Actions > sync > Run workflow. The job summary shows products and history rows. In the group, send `/help`.
+9. **On-time daily sync (Worker cron).** GitHub's own schedule is often hours late or skipped, so the Worker starts the sync.
+   - Create a fine-grained token at GitHub > Settings > Developer settings > Fine-grained tokens: **Only select repositories** = this repo, **Repository permissions > Actions: Read and write**, nothing else, expiry 1 year at most.
+   - Add `GH_DISPATCH_TOKEN=` (the token) to `.env` and run `./worker/deploy.sh` again. The deploy output lists the three crons.
+   - Renew the token before it expires (the Worker logs `failed, status 401` and the dashboard shows failed cron runs once it has expired).
+10. **First run.** Actions > sync > Run workflow. The job summary shows products and history rows. In the group, send `/help`.
 
 ## Bot commands
 
@@ -82,7 +86,8 @@ Example: `/add jinx foil red`.
 
 ## Operations
 
-- **Daily sync** runs at 04:23 SGT (20:23 UTC) with backups at 05:23 and 07:23. Backups print `no new data` when the first run worked.
+- **Daily sync** runs at 04:23 SGT (20:23 UTC) with backups at 05:23 and 07:23. The Worker's Cron Trigger starts it; GitHub's own schedule stays as a fallback. Backups and late GitHub runs print `no new data` when the first run worked. Cron runs and their log lines are in Cloudflare > Workers > riftbound-relay > Logs (or `npx wrangler tail` in `worker/`).
+- **Daily post:** after each sync that brings new data, every chat with a watchlist gets the `/daily` view (after any alert message). Turn it off with `DAILY_POST_ENABLED: false` in `Config.gs`.
 - **After changing Apps Script code:** `npm run push`, then update the existing deployment so the URL stays the same:
   `npx clasp deploy --deploymentId <id>` (find the id with `npx clasp list-deployments`). Bump `CODE_VERSION` in `Config.gs`; `doGet` and the job log show it.
 - **Close Apps Script editor tabs before `npm run push`.** An editor tab opened earlier saves its old copy over the pushed files.

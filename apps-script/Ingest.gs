@@ -184,7 +184,8 @@ var Ingest = {
 
     // 4. Drive: snapshot (4.1-4.3), then the search index (4.4, stage 07; pp from oldIndex, stage 15).
     Ingest.writeSnapshotFiles_(text, req.stamp);
-    Ingest.writeIndexFile_(Search_buildIndex(snap, oldIndex), req.stamp);
+    var newIndex = Search_buildIndex(snap, oldIndex);
+    Ingest.writeIndexFile_(newIndex, req.stamp);
     Ingest.maybeFail_(req, 'drive');
 
     // 5. latest tab.
@@ -203,6 +204,15 @@ var Ingest = {
       Log.error('alerts', 'alerts failed, ingest continues: ' + (e && e.message));
     }
 
+    // 6.6 Daily post (stage 16), after the alert message. Never blocks a data update.
+    var dailyQueued = 0;
+    try {
+      if (req._testFailDaily === true) throw new Error('forced daily failure');
+      dailyQueued = Daily.post(newIndex);
+    } catch (e) {
+      Log.error('daily', 'daily post failed, ingest continues: ' + (e && e.message));
+    }
+
     // Chart tab image table (spec 13). Never blocks a data update.
     try {
       Images.writeChartTable();
@@ -215,8 +225,8 @@ var Ingest = {
 
     var seconds = ((Date.now() - started) / 1000).toFixed(1);
     Log.info('ingest', 'ingested ' + req.stamp + ': ' + snap.products.length + ' products, ' +
-      historyRows + ' history rows, ' + alertsQueued + ' alert messages, ' + seconds + ' s');
-    return { ok: true, stamp: req.stamp, products: snap.products.length, historyRows: historyRows, alertsQueued: alertsQueued };
+      historyRows + ' history rows, ' + alertsQueued + ' alert messages, ' + dailyQueued + ' daily posts, ' + seconds + ' s');
+    return { ok: true, stamp: req.stamp, products: snap.products.length, historyRows: historyRows, alertsQueued: alertsQueued, dailyQueued: dailyQueued };
   },
 };
 

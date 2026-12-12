@@ -8,11 +8,13 @@ var Config = {
   REDACT_KEYS: ['INGEST_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'RELAY_SECRET', 'TELEGRAM_CHAT_IDS'],
   SCHEMA_VERSION: 1,
   // Bump with every web app deployment, so a stale deployment is easy to spot (doGet, status).
-  CODE_VERSION: '2026-12-11.1',
+  CODE_VERSION: '2026-12-13.1',
   UNPRICED_LIMIT: 0.10,
   // Card images (spec 13). Off: the image site's bot challenge refuses Apps Script (HTTP 403).
   // The code stays; set true to turn the 🖼 button, /price photo and chart image back on.
   IMAGES_ENABLED: false,
+  // Spec 16: post the /daily view to every chat with a watchlist after each ingest. false turns it off.
+  DAILY_POST_ENABLED: true,
   DEFAULT_ALERT_PCT: 5,
   TIME_ZONE: 'Asia/Singapore',
 

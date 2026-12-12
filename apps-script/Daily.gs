@@ -101,6 +101,12 @@ function AlertsView_format(view, pct) {
   return lines.join('\n');
 }
 
+// Spec 16: the text posted to a chat after an ingest (the /daily view plus a pointer to the commands).
+function Daily_postText(ranked, dateText, prevDateText, source) {
+  return Daily_format(ranked, dateText, prevDateText) + '\n' + Commands.DIVIDER + '\n' +
+    '/daily any time · /alerts for alert prices' + (source ? '\n' + source : '');
+}
+
 // Command glue (reads Apps Script services through Watchlist, BotData, Config, Utilities).
 var Daily = {
   dateText_: function (stamp) {
@@ -116,6 +122,31 @@ var Daily = {
     if (!rows.length) return reply('The watchlist is empty. Use /add to watch a card.');
     var text = Daily_format(Daily_rank(rows, index), Daily.dateText_(index.stamp), Daily.dateText_(index.prevStamp));
     reply(text, null, Commands.sourceLine(null));
+  },
+
+  // Spec 16, ingest step 6.6: queue the daily view for every allowed chat with a watchlist.
+  // index: the index built in step 4. Returns the number of outbox rows queued.
+  post: function (index) {
+    if (!Config.DAILY_POST_ENABLED || !index || !index.prevStamp) return 0;
+    if (!index.byId) {
+      // A freshly built index has only cards; build the lookup here without touching the saved file.
+      var byId = {};
+      (index.cards || []).forEach(function (c) { byId[c.id] = c; });
+      index = { stamp: index.stamp, prevStamp: index.prevStamp, byId: byId };
+    }
+    var rows = Watchlist.read();
+    var chats = [];
+    rows.forEach(function (w) { if (chats.indexOf(String(w.chatId)) === -1) chats.push(String(w.chatId)); });
+    var dateText = Daily.dateText_(index.stamp);
+    var prevText = Daily.dateText_(index.prevStamp);
+    var queued = 0;
+    chats.forEach(function (chat) {
+      if (!Config.isAllowedChat(chat)) return;
+      var mine = rows.filter(function (w) { return String(w.chatId) === chat; });
+      if (!mine.length) return;
+      queued += Outbox.enqueue(chat, Daily_postText(Daily_rank(mine, index), dateText, prevText, Commands.sourceLine(null)), null);
+    });
+    return queued;
   },
 
   alerts: function (reply, chatId) {
